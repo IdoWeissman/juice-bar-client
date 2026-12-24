@@ -13,6 +13,7 @@ const drink = (id: number, name: string, priceM: number): MenuItem => ({
 
 let menu: Menu
 let online: boolean
+let slots: { id: number; time: string; remaining: number }[]
 let orders: { couponCode?: string }[]
 
 const priceOf = (line: OrderLine) => line.quantity * menu.items.find((i) => i.id === line.menuItemId)!.priceM!
@@ -20,7 +21,7 @@ const priceOf = (line: OrderLine) => line.quantity * menu.items.find((i) => i.id
 function answer(url: string, body: { lines: OrderLine[]; couponCode?: string }) {
   if (url === '/api/menu') return Response.json(menu)
   if (url === '/api/slots')
-    return Response.json({ date: '2026-12-25', isToday: false, slots: [{ id: 7, time: '08:00', remaining: 5 }] })
+    return Response.json({ date: '2026-12-25', isToday: false, branch: 'Ramat Gan', slots })
   if (body.couponCode && body.couponCode !== 'FRESH10')
     return Response.json({ code: 'coupon_invalid', message: `${body.couponCode} isn't a valid coupon code.`, field: 'couponCode' }, { status: 400 })
   const subtotal = body.lines.reduce((sum, line) => sum + priceOf(line), 0)
@@ -40,6 +41,7 @@ beforeEach(() => {
   sessionStorage.clear()
   Element.prototype.scrollIntoView = () => {} // not in jsdom
   menu = { categories: ['Juice'], items: [drink(1, 'Green Boost', 24), drink(2, 'Berry Blast', 26)], extras: [], punchCardSize: 10 }
+  slots = [{ id: 7, time: '08:00', remaining: 5 }]
   online = true
   orders = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -150,4 +152,34 @@ test('a wrong coupon that was typed but not applied stops the order', async () =
 
   expect(orders).toEqual([])
   screen.getByText("FRESH99 isn't a valid coupon code.")
+})
+
+test('checkout names the branch, as in the design', async () => {
+  await fillCheckout('')
+  screen.getByRole('heading', { name: 'Pickup time · Ramat Gan' })
+  screen.getByText(/Pickup Friday 25 December at 08:00, Ramat Gan\./)
+})
+
+test('a chosen pickup time that fills up is let go of, with an error, before the order is placed', async () => {
+  slots.push({ id: 8, time: '08:10', remaining: 5 })
+  await fillCheckout('')
+  slots = [{ ...slots[0], remaining: 0 }, slots[1]]
+  await wait(30_000) // the next check of the pickup times
+
+  expect(screen.getByRole('alert').textContent).toBe('08:00 just filled up. Please choose another pickup time.')
+  expect(screen.getByRole('radio', { name: /08:00/ }).getAttribute('aria-checked')).toBe('false')
+  await click(button('Place order'))
+  expect(orders).toEqual([])
+
+  await click(screen.getByRole('radio', { name: /08:10/ }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  await click(button('Place order'))
+  expect(orders).toEqual([expect.objectContaining({ slotId: 8 })])
+})
+
+test('a chosen pickup time that has started is let go of too', async () => {
+  await fillCheckout('')
+  slots = [{ id: 8, time: '08:10', remaining: 5 }]
+  await wait(30_000)
+  expect(screen.getByRole('alert').textContent).toBe('08:00 has already passed. Please choose another pickup time.')
 })
