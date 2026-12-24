@@ -1,22 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, ApiError, money, SIZES, type Extra, type Menu, type MenuItem, type OrderLine, type Quote, type Size } from '../api'
-import { useBasket } from '../basketContext'
+import { api, ApiError, MAX_QUANTITY, money, SIZES, type Extra, type Menu, type MenuItem, type Quote, type Size } from '../api'
+import { useBasket, type BasketLine } from '../basketContext'
 import TopBar from '../TopBar'
 import { useQuote } from '../useQuote'
 import './KioskMenu.css'
+
+/** How often an open kiosk looks for changes saved in Menu setup. */
+const MENU_REFRESH_MS = 15_000
 
 export default function KioskMenu() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [loadError, setLoadError] = useState('')
   const [category, setCategory] = useState<string | null>(null)
 
-  useEffect(() => {
-    api.menu().then(setMenu, (e: ApiError) => setLoadError(e.message))
+  const loadMenu = useCallback(() => {
+    api.menu().then(
+      // An unchanged menu keeps its identity, so the basket isn't priced again for nothing.
+      (next) => setMenu((shown) => (JSON.stringify(shown) === JSON.stringify(next) ? shown : next)),
+      (e: ApiError) => setLoadError(e.message),
+    )
   }, [])
 
+  useEffect(() => {
+    loadMenu()
+    const timer = setInterval(loadMenu, MENU_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [loadMenu])
+
   const categories = menu ? menu.categories.filter((c) => menu.items.some((i) => i.category === c)) : []
-  const items = menu?.items.filter((i) => category === null || i.category === category) ?? []
+  const shownCategory = category !== null && categories.includes(category) ? category : null // its last item may be gone
+  const items = menu?.items.filter((i) => shownCategory === null || i.category === shownCategory) ?? []
 
   return (
     <>
@@ -25,16 +39,16 @@ export default function KioskMenu() {
       </TopBar>
       <main className="page">
         <h1 className="page-title">Menu</h1>
-        {loadError && <p className="error-text">{loadError}</p>}
+        {!menu && loadError && <p className="error-text">{loadError}</p>}
         {!menu && !loadError && <p className="muted">Loading menu…</p>}
         {menu && (
           <>
             <div className="chips" role="group" aria-label="Category">
-              <button className="chip" aria-pressed={category === null} onClick={() => setCategory(null)}>
+              <button className="chip" aria-pressed={shownCategory === null} onClick={() => setCategory(null)}>
                 All
               </button>
               {categories.map((c) => (
-                <button key={c} className="chip" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                <button key={c} className="chip" aria-pressed={shownCategory === c} onClick={() => setCategory(c)}>
                   {c}s
                 </button>
               ))}
@@ -45,7 +59,7 @@ export default function KioskMenu() {
                 <ProductCard key={item.id} item={item} extras={menu.extras} />
               ))}
             </div>
-            <BasketCard menu={menu} />
+            <BasketCard menu={menu} onMenuStale={loadMenu} />
           </>
         )}
       </main>
@@ -56,7 +70,8 @@ export default function KioskMenu() {
 function ProductCard({ item, extras }: { item: MenuItem; extras: Extra[] }) {
   const basket = useBasket()
   const [size, setSize] = useState<Size>('M')
-  const [extraIds, setExtraIds] = useState<number[]>([])
+  const [chosenExtras, setChosenExtras] = useState<number[]>([])
+  const extraIds = chosenExtras.filter((id) => extras.some((e) => e.id === id)) // staff may have removed one
   const [added, setAdded] = useState(false)
 
   useEffect(() => {
@@ -73,12 +88,12 @@ function ProductCard({ item, extras }: { item: MenuItem; extras: Extra[] }) {
       </header>
       <p className="muted product-desc">{item.description}</p>
       <SizePicker item={item} size={size} onChange={setSize} />
-      <ExtraPicker extras={extras} selected={extraIds} onChange={setExtraIds} />
+      <ExtraPicker extras={extras} selected={extraIds} onChange={setChosenExtras} />
       <button
         className="btn-solid"
         onClick={() => {
-          basket.add(item.id!, size, extraIds)
-          setExtraIds([])
+          basket.add(item, size, extraIds)
+          setChosenExtras([])
           setAdded(true)
         }}
       >
@@ -124,42 +139,58 @@ function ExtraPicker(props: { extras: Extra[]; selected: number[]; onChange: (id
   )
 }
 
-function BasketCard({ menu }: { menu: Menu }) {
+function BasketCard({ menu, onMenuStale }: { menu: Menu; onMenuStale: () => void }) {
   const basket = useBasket()
   const navigate = useNavigate()
-  const { quote, error } = useQuote(basket.lines, basket.phone)
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditing] = useState<number | null>(null) // a line id
 
-  const itemFor = (line: OrderLine) => menu.items.find((i) => i.id === line.menuItemId)
-  const extraName = (id: number) => menu.extras.find((e) => e.id === id)?.name ?? 'Unavailable extra'
-  const pricedLine = (i: number): Quote['lines'][number] | undefined =>
-    quote?.lines.length === basket.lines.length ? quote.lines[i] : undefined
+  const itemFor = (line: BasketLine) => menu.items.find((i) => i.id === line.menuItemId)
+  const extraFor = (id: number) => menu.extras.find((e) => e.id === id)
+  const problemWith = (line: BasketLine) => {
+    if (!itemFor(line)) return 'No longer on the menu. Remove it to continue.'
+    if (!line.extraIds.every(extraFor)) return 'An extra on this drink is no longer available. Edit or remove it to continue.'
+    return null
+  }
+
+  // Lines that left the menu are marked and hold the order back; the rest are still priced.
+  const available = basket.lines.filter((line) => !problemWith(line))
+  const { quote, error } = useQuote(available, basket.phone, undefined, menu)
+  const priceOf = (line: BasketLine) =>
+    quote?.lines.length === available.length ? quote.lines[available.indexOf(line)]?.lineTotal : undefined
+
+  // The server knows of a menu change this kiosk hasn't seen yet.
+  useEffect(() => {
+    if (error?.field === 'lines') onMenuStale()
+  }, [error, onMenuStale])
 
   return (
-    <section className="card basket">
+    <section className="card basket page-end">
       <h2 className="card-title">Your basket</h2>
       {basket.lines.length === 0 && <p className="muted">Your basket is empty. Choose a drink above.</p>}
-      {basket.lines.map((line, i) => {
+      {basket.lines.map((line) => {
         const item = itemFor(line)
+        const problem = problemWith(line)
+        const price = priceOf(line)
         return (
-          <div key={i} className="basket-line">
+          <div key={line.id} className="basket-line">
             <div className="basket-line-main">
               <div>
                 <div className="strong">
-                  {item?.name ?? 'No longer on the menu'} · {line.size}
+                  {item?.name ?? line.name} · {line.size}
                 </div>
                 <div className="muted">
-                  {line.extraIds.length ? line.extraIds.map((id) => `+ ${extraName(id)}`).join(', ') : 'No extras'}
+                  {line.extraIds.length ? line.extraIds.map((id) => `+ ${extraFor(id)?.name ?? 'Unavailable extra'}`).join(', ') : 'No extras'}
                 </div>
+                {problem && <p className="error-text">{problem}</p>}
               </div>
-              <span className="strong">{pricedLine(i) ? money(pricedLine(i)!.lineTotal) : '…'}</span>
+              <span className="strong">{price !== undefined ? money(price) : problem ? '' : '…'}</span>
             </div>
             <div className="basket-line-controls">
               <div className="qty" role="group" aria-label="Quantity">
                 <button
                   aria-label="One less"
                   onClick={() =>
-                    line.quantity === 1 ? basket.remove(i) : basket.update(i, { ...line, quantity: line.quantity - 1 })
+                    line.quantity === 1 ? basket.remove(line.id) : basket.update(line.id, { quantity: line.quantity - 1 })
                   }
                 >
                   −
@@ -167,34 +198,34 @@ function BasketCard({ menu }: { menu: Menu }) {
                 <span aria-live="polite">{line.quantity}</span>
                 <button
                   aria-label="One more"
-                  disabled={line.quantity >= 20}
-                  onClick={() => basket.update(i, { ...line, quantity: line.quantity + 1 })}
+                  disabled={line.quantity >= MAX_QUANTITY}
+                  onClick={() => basket.update(line.id, { quantity: line.quantity + 1 })}
                 >
                   +
                 </button>
               </div>
               {item && (
-                <button className="link-btn" onClick={() => setEditing(editing === i ? null : i)}>
-                  {editing === i ? 'Done' : 'Edit'}
+                <button
+                  className="link-btn"
+                  onClick={() => {
+                    basket.update(line.id, { extraIds: line.extraIds.filter(extraFor) })
+                    setEditing(editing === line.id ? null : line.id)
+                  }}
+                >
+                  {editing === line.id ? 'Done' : 'Edit'}
                 </button>
               )}
-              <button
-                className="link-btn danger"
-                onClick={() => {
-                  basket.remove(i)
-                  setEditing(null)
-                }}
-              >
+              <button className="link-btn danger" onClick={() => basket.remove(line.id)}>
                 Remove
               </button>
             </div>
-            {editing === i && item && (
+            {editing === line.id && item && (
               <div className="basket-line-edit">
-                <SizePicker item={item} size={line.size} onChange={(size) => basket.update(i, { ...line, size })} />
+                <SizePicker item={item} size={line.size} onChange={(size) => basket.update(line.id, { size })} />
                 <ExtraPicker
                   extras={menu.extras}
                   selected={line.extraIds}
-                  onChange={(extraIds) => basket.update(i, { ...line, extraIds })}
+                  onChange={(extraIds) => basket.update(line.id, { extraIds })}
                 />
               </div>
             )}
@@ -220,12 +251,12 @@ function BasketCard({ menu }: { menu: Menu }) {
       )}
       <div className="sum-row subtotal">
         <span>{quote && quote.punchDiscount > 0 ? 'Total' : 'Subtotal'}</span>
-        <span>{quote ? money(quote.subtotal - quote.punchDiscount) : money(0)}</span>
+        <span>{quote ? money(quote.total) : money(0)}</span>
       </div>
 
       <button
         className="btn-primary"
-        disabled={basket.lines.length === 0 || !quote || !!error}
+        disabled={available.length < basket.lines.length || !quote || !!error}
         onClick={() => navigate('/checkout')}
       >
         Pickup time

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, money, SIZES, type Extra, type Menu, type MenuItem } from '../api'
 import TopBar from '../TopBar'
@@ -8,8 +8,14 @@ import './MenuSetup.css'
 export default function MenuSetup() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [editingItem, setEditingItem] = useState<number | null>(null)
-  const [startPaid, setStartPaid] = useState(false)
+  // The item form: which row it edits (null adds a new item). A new version starts it afresh.
+  const [form, setForm] = useState<{ index: number | null; startPaid: boolean; version: number }>({
+    index: null,
+    startPaid: false,
+    version: 0,
+  })
+  const [formNotice, setFormNotice] = useState('')
+  const formCard = useRef<HTMLElement>(null)
   const [itemPending, setItemPending] = useState(false)
   const [extraPending, setExtraPending] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -37,9 +43,16 @@ export default function MenuSetup() {
   const setExtra = (index: number, extra: Extra) =>
     change({ extras: menu.extras.map((ex, i) => (i === index ? extra : ex)) })
 
-  const editItem = (index: number, asPaid = false) => {
-    setEditingItem(index)
-    setStartPaid(asPaid)
+  const openForm = (index: number | null, startPaid = false) => {
+    setForm((f) => ({ index, startPaid, version: f.version + 1 }))
+    setFormNotice('')
+  }
+
+  /** Opens a row in the form, unless that would throw away something typed there. */
+  const editItem = (index: number, startPaid = false) => {
+    if (!itemPending) return openForm(index, startPaid)
+    setFormNotice('Finish or cancel this item before editing another one.')
+    formCard.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
   const save = async () => {
@@ -52,7 +65,7 @@ export default function MenuSetup() {
     try {
       setMenu(await api.saveMenu(menu))
       setDirty(false)
-      setEditingItem(null)
+      openForm(null)
       setStatus({ kind: 'saved', text: 'Menu saved.' })
     } catch (e) {
       setStatus({ kind: 'error', text: (e as ApiError).message })
@@ -84,7 +97,7 @@ export default function MenuSetup() {
               <span className="c-edit">Edit</span>
             </div>
             {menu.items.map((item, i) => (
-              <div key={item.id ?? `new-${i}`} className={`setup-row${editingItem === i ? ' is-editing' : ''}`} role="row">
+              <div key={item.id ?? `new-${i}`} className={`setup-row${form.index === i ? ' is-editing' : ''}`} role="row">
                 <span className="c-name strong">{item.name}</span>
                 <span className="c-cat">{item.category}</span>
                 {SIZES.map((s) => (
@@ -98,7 +111,7 @@ export default function MenuSetup() {
                   <input
                     type="checkbox"
                     checked={item.isFree}
-                    disabled={editingItem === i}
+                    disabled={form.index === i}
                     onChange={(e) =>
                       e.target.checked || hasAllPrices(item)
                         ? setItem(i, { ...item, isFree: e.target.checked })
@@ -127,20 +140,22 @@ export default function MenuSetup() {
         </section>
 
         <ItemForm
-          key={editingItem ?? `new-${menu.items.length}`}
+          key={form.version}
+          card={formCard}
           categories={menu.categories}
-          editing={editingItem === null ? null : menu.items[editingItem]}
-          startPaid={startPaid}
+          editing={form.index === null ? null : menu.items[form.index]}
+          startPaid={form.startPaid}
+          notice={itemPending ? formNotice : ''}
           onSubmit={(item) => {
-            if (editingItem === null) change({ items: [...menu.items, item] })
-            else setItem(editingItem, item)
-            setEditingItem(null)
+            if (form.index === null) change({ items: [...menu.items, item] })
+            else setItem(form.index, item)
+            openForm(null)
           }}
           onRemove={() => {
-            change({ items: menu.items.filter((_, i) => i !== editingItem) })
-            setEditingItem(null)
+            change({ items: menu.items.filter((_, i) => i !== form.index) })
+            openForm(null)
           }}
-          onCancel={() => setEditingItem(null)}
+          onCancel={() => openForm(null)}
           onPending={setItemPending}
         />
 
@@ -161,7 +176,7 @@ export default function MenuSetup() {
           </label>
         </section>
 
-        <div className="action-bar">
+        <div className="action-bar page-end">
           <span className={status?.kind === 'error' ? 'error-text' : 'muted'} role="status">
             {status?.text ?? (dirty ? 'You have unsaved changes.' : 'Changes appear on the kiosk after saving.')}
           </span>
@@ -185,15 +200,17 @@ function priceOrNull(text: string): number | null {
 
 /** "Add an item" from the design; also edits an existing item when one is chosen with Edit. */
 function ItemForm(props: {
+  card: RefObject<HTMLElement | null>
   categories: string[]
   editing: MenuItem | null
   startPaid: boolean
+  notice: string
   onSubmit: (item: MenuItem) => void
   onRemove: () => void
   onCancel: () => void
   onPending: (pending: boolean) => void
 }) {
-  const { editing, onPending } = props
+  const { card, editing, onPending } = props
   const [name, setName] = useState(editing?.name ?? '')
   const [category, setCategory] = useState(editing?.category ?? props.categories[0])
   const [description, setDescription] = useState(editing?.description ?? '')
@@ -204,14 +221,16 @@ function ItemForm(props: {
   })
   const [isFree, setIsFree] = useState(editing !== null && editing.isFree && !props.startPaid)
   const [error, setError] = useState('')
-  const card = useRef<HTMLElement>(null)
 
-  const pending = editing !== null || isFree || [name, description, ...Object.values(prices)].some((text) => text.trim() !== '')
+  // Pending means something here would be lost: a new item with anything filled in, or an edit that changed something.
+  const [untouched] = useState({ name, category: editing ? category : null, description, prices, isFree: editing?.isFree ?? false })
+  const pending =
+    JSON.stringify({ name, category: editing ? category : null, description, prices, isFree }) !== JSON.stringify(untouched)
   useEffect(() => onPending(pending), [pending, onPending])
 
   useEffect(() => {
     if (editing) card.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [editing])
+  }, [editing, card])
 
   const submit = () => {
     const [priceS, priceM, priceL] = SIZES.map((s) => priceOrNull(prices[s]))
@@ -279,20 +298,20 @@ function ItemForm(props: {
           This item is free
         </label>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {(error || props.notice) && <p className="error-text">{error || props.notice}</p>}
       <div className="form-actions">
         <button className="btn-outline" onClick={submit}>
           {editing ? 'Update item' : 'Add item'}
         </button>
+        {(editing || pending) && (
+          <button className="link-btn" onClick={props.onCancel}>
+            Cancel
+          </button>
+        )}
         {editing && (
-          <>
-            <button className="link-btn" onClick={props.onCancel}>
-              Cancel
-            </button>
-            <button className="link-btn danger" onClick={props.onRemove}>
-              Remove item
-            </button>
-          </>
+          <button className="link-btn danger" onClick={props.onRemove}>
+            Remove item
+          </button>
         )}
       </div>
     </section>
@@ -314,6 +333,7 @@ function ExtrasCard(props: {
   useEffect(() => onPending(pending), [pending, onPending])
 
   const startEdit = (i: number, isFree = props.extras[i].isFree) => {
+    if (pending) return setError('Add the new extra or clear it before editing another one.')
     const extra = props.extras[i]
     setEditing(i)
     setDraft({ name: extra.name, price: extra.price?.toString() ?? '', isFree })

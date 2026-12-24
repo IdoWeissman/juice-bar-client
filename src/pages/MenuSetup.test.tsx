@@ -108,3 +108,30 @@ test("an item's Free tick in the table is locked while its form is open, so the 
   expect(free().disabled).toBe(false)
   expect(free().checked).toBe(true)
 })
+
+const editRow = (name: string) =>
+  within(screen.getByText(name).closest('[role=row]') as HTMLElement).getByRole('button', { name: 'Edit' })
+
+test('opening another row keeps a half-edited item, and Cancel lets go of it', async () => {
+  const user = await openMenuSetup()
+  const name = () => screen.getByLabelText<HTMLInputElement>('Item name')
+
+  await user.click(editRow('Green Boost'))
+  await user.type(name(), ' XL')
+  await user.click(editRow('Water cup'))
+  expect(name().value).toBe('Green Boost XL')
+  screen.getByText('Finish or cancel this item before editing another one.')
+
+  await user.click(button('Cancel'))
+  await user.click(editRow('Water cup'))
+  expect(name().value).toBe('Water cup')
+})
+
+test('a half-typed new extra survives a click on Edit', async () => {
+  const user = await openMenuSetup()
+
+  await user.type(screen.getByLabelText('Extra name'), 'Chia')
+  await user.click(editRow('Ginger'))
+
+  expect(screen.getByLabelText<HTMLInputElement>('Extra name').value).toBe('Chia')
+})

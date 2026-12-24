@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { api, ApiError, money, phoneLooksComplete, type PlacedOrder, type Quote, type SlotsResponse } from '../api'
+import { api, ApiError, money, phoneLooksComplete, pickupDay, type PlacedOrder, type Quote, type SlotsResponse } from '../api'
 import { useBasket } from '../basketContext'
 import TopBar from '../TopBar'
 import { useQuote } from '../useQuote'
@@ -13,6 +13,7 @@ export default function Checkout() {
   const basket = useBasket()
   const navigate = useNavigate()
   const [slots, setSlots] = useState<SlotsResponse | null>(null)
+  const [slotsError, setSlotsError] = useState('')
   const [slotId, setSlotId] = useState<number | null>(null)
   const [banner, setBanner] = useState('')
   const [name, setName] = useState('')
@@ -23,10 +24,18 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false)
   const [placed, setPlaced] = useState<PlacedOrder | null>(null)
   const [showAllSlots, setShowAllSlots] = useState(false)
-  const { quote, error: quoteError } = useQuote(basket.lines, basket.phone, coupon?.code)
+  const typedCode = couponInput.trim().toUpperCase()
+  const applied = coupon?.code === typedCode ? coupon : null // editing the code takes the discount off again
+  const { quote, error: quoteError } = useQuote(basket.lines, basket.phone, applied?.code)
 
   const loadSlots = useCallback(() => {
-    api.slots().then(setSlots, (e: ApiError) => setBanner(e.message))
+    api.slots().then(
+      (next) => {
+        setSlots(next)
+        setSlotsError('')
+      },
+      (e: ApiError) => setSlotsError(e.message),
+    )
   }, [])
 
   useEffect(() => {
@@ -35,6 +44,7 @@ export default function Checkout() {
     return () => clearInterval(timer)
   }, [loadSlots])
 
+  const couponRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (banner) bannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -44,12 +54,11 @@ export default function Checkout() {
   if (basket.lines.length === 0) return <Navigate to="/" replace />
 
   const applyCoupon = async () => {
-    const code = couponInput.trim().toUpperCase()
     setCouponError('')
-    if (!code) return setCoupon(null)
+    if (!typedCode) return
     try {
-      const q = await api.quote({ lines: basket.lines, couponCode: code })
-      setCoupon({ code, message: `${code} applied: ${q.couponPercent}% off your order.` })
+      const q = await api.quote({ lines: basket.lines, couponCode: typedCode })
+      setCoupon({ code: typedCode, message: `${typedCode} applied: ${q.couponPercent}% off your order.` })
     } catch (e) {
       setCoupon(null)
       setCouponError((e as ApiError).message)
@@ -68,7 +77,8 @@ export default function Checkout() {
     setBanner('')
     try {
       setPlaced(
-        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: coupon?.code, slotId: slotId! }),
+        // The code as typed, even if Apply was never pressed: a good one counts and a bad one stops the order.
+        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: typedCode || undefined, slotId: slotId! }),
       )
       basket.clear() // now, not on "Start a new order": a refresh must not bring a placed order back
     } catch (e) {
@@ -80,8 +90,11 @@ export default function Checkout() {
       } else if (err.field === 'couponCode') {
         setCoupon(null)
         setCouponError(err.message)
+        couponRef.current?.focus()
       } else if (err.field === 'name' || err.field === 'phone') {
         setErrors({ [err.field]: err.message })
+      } else if (err.field === 'lines') {
+        setBanner(`${err.message} Go back to the menu to change your basket.`)
       } else {
         setBanner(err.message)
       }
@@ -103,7 +116,7 @@ export default function Checkout() {
         <section className="card">
           <div className="card-head">
             <h2 className="card-title">Pickup time</h2>
-            <span className="muted">{slots && (slots.isToday ? 'Today' : slots.date)}, 10-minute slots</span>
+            <span className="muted">{slots && `${slots.isToday ? 'Today' : pickupDay(false, slots.date)}, 10-minute slots`}</span>
           </div>
           {slots && slots.slots.length === 0 && <p className="muted">No pickup times are left. Please ask the staff.</p>}
           <div className="slots" role="radiogroup" aria-label="Pickup time">
@@ -133,6 +146,7 @@ export default function Checkout() {
               Show later times
             </button>
           )}
+          {slotsError && <p className="error-text">{slotsError}</p>}
           {errors.slotId && <p className="error-text">{errors.slotId}</p>}
           {banner && (
             <p className="notice" role="alert" ref={bannerRef}>
@@ -177,12 +191,12 @@ export default function Checkout() {
           <div className="coupon">
             <input
               className="input"
+              ref={couponRef}
               aria-label="Coupon code"
               value={couponInput}
               aria-invalid={!!couponError}
               onChange={(e) => {
                 setCouponInput(e.target.value)
-                setCoupon(null)
                 setCouponError('')
               }}
               onKeyDown={(e) => e.key === 'Enter' && applyCoupon()}
@@ -191,16 +205,20 @@ export default function Checkout() {
               Apply
             </button>
           </div>
-          {coupon && <p className="muted">{coupon.message}</p>}
+          {applied && <p className="muted">{applied.message}</p>}
           {couponError && <p className="error-text">{couponError}</p>}
         </section>
 
-        <section className="card">
+        <section className="card page-end">
           <h2 className="card-title">Order summary</h2>
-          {quoteError && <p className="error-text">{quoteError.message}</p>}
+          {quoteError && (
+            <p className="error-text">
+              {quoteError.message} {quoteError.field === 'lines' && <Link to="/">Change your basket</Link>}
+            </p>
+          )}
           {quote ? <Summary quote={quote} /> : <p className="muted">Calculating…</p>}
           <p className="muted">
-            {slot ? `Pickup ${slots?.isToday ? 'today' : slots?.date} at ${slot.time}.` : 'Choose a pickup time.'}
+            {slots && slot ? `Pickup ${pickupDay(slots.isToday, slots.date)} at ${slot.time}.` : 'Choose a pickup time.'}
             {quote?.punchCard && ` Punch card after this order: ${quote.punchCard.after} of ${quote.punchCard.size} drinks.`}
           </p>
           <button className="btn-primary" onClick={placeOrder} disabled={placing || !quote || !!quoteError}>
@@ -261,7 +279,7 @@ function OrderPlaced({ order, onDone }: { order: PlacedOrder; onDone: () => void
           <h2 className="card-title">Order #{order.orderId} is placed</h2>
           <Summary quote={order.quote} />
           <p className="muted">
-            Pick it up at {order.pickupTime}.
+            Pick it up {pickupDay(order.isToday, order.pickupDate)} at {order.pickupTime}.
             {card && ` Punch card: ${card.after} of ${card.size} drinks.`}
           </p>
           <button className="btn-primary" onClick={onDone}>

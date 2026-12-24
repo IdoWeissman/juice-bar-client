@@ -76,7 +76,7 @@
 
 .extra {
   background: #fff;
-  border: 1px solid var(--line);
+  border: 1px dashed #c9c9d3;
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
@@ -85,6 +85,7 @@
 
 .extra[aria-pressed='true'] {
   background: var(--lavender);
+  border-style: solid;
   border-color: var(--lavender-border);
   color: var(--purple);
   font-weight: 600;
