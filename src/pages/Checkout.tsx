@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useBlocker, useNavigate } from 'react-router'
 import { api, ApiError, money, phoneLooksComplete, pickupDay, type PlacedOrder, type Quote, type Slot, type SlotsResponse } from '../api'
 import { useBasket } from '../basketContext'
 import TopBar from '../TopBar'
@@ -22,6 +22,7 @@ export default function Checkout() {
   const [couponError, setCouponError] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [placing, setPlacing] = useState(false)
+  useBlocker(placing) // stay for the answer: leaving would save the order but never show its confirmation
   const [placed, setPlaced] = useState<PlacedOrder | null>(null)
   const [showAllSlots, setShowAllSlots] = useState(false)
   const typedCode = couponInput.trim().toUpperCase()
