@@ -52,7 +52,7 @@ export default function Checkout() {
     picked && slots && !slot && !placing
       ? `${picked.time} ${latest ? 'just filled up' : 'has already passed'}. Please choose another pickup time.`
       : ''
-  const notice = banner || lostSlot
+  const notice = lostSlot || banner
 
   const couponRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLParagraphElement>(null)
@@ -140,6 +140,7 @@ export default function Checkout() {
                   className={`slot${full ? ' full' : ''}${selected ? ' selected' : ''}`}
                   onClick={() => {
                     setPicked(s)
+                    setBanner('')
                     setErrors({ ...errors, slotId: '' })
                   }}
                 >
