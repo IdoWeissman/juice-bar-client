@@ -150,7 +150,9 @@ export function pickupDay(isToday: boolean, date: string): string {
     .replace(',', '')
 }
 
-/** True once the phone has enough digits to be worth sending (the server does the real check). */
+/** True once the phone has enough digits to be worth sending (the server does the real check). As on the
+ * server, a country code counts as the 0 it stands for, so a half-typed +972 number is not sent early. */
 export function phoneLooksComplete(phone: string): boolean {
-  return phone.replace(/\D/g, '').length >= 9
+  const digits = phone.replace(/\D/g, '').replace(/^00/, '').replace(/^9720*/, '0')
+  return digits.length >= 9
 }
