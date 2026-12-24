@@ -40,7 +40,7 @@ export default function Checkout() {
     if (banner) bannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [banner])
 
-  if (placed) return <OrderPlaced order={placed} onDone={() => { basket.clear(); navigate('/') }} />
+  if (placed) return <OrderPlaced order={placed} onDone={() => navigate('/')} />
   if (basket.lines.length === 0) return <Navigate to="/" replace />
 
   const applyCoupon = async () => {
@@ -70,6 +70,7 @@ export default function Checkout() {
       setPlaced(
         await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: coupon?.code, slotId: slotId! }),
       )
+      basket.clear() // now, not on "Start a new order": a refresh must not bring a placed order back
     } catch (e) {
       const err = e as ApiError
       if (err.field === 'slotId' || err.code === 'slot_full') {
