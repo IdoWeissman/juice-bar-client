@@ -39,16 +39,13 @@ export interface OrderLine {
   extraIds: number[]
 }
 
-export interface PricedLine {
-  menuItemId: number
+/** A priced basket line: the parts of the server's answer that the screens show. */
+interface PricedLine {
   name: string
   size: Size
   quantity: number
-  unitPrice: number
-  extras: { id: number; name: string; price: number }[]
-  extrasPrice: number
+  extras: { name: string }[]
   lineTotal: number
-  freeUnits: number
 }
 
 export interface Quote {
