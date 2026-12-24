@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Menu, MenuItem, OrderLine } from '../api'
 import { BasketProvider } from '../basket'
@@ -15,15 +15,18 @@ let menu: Menu
 let online: boolean
 let slots: { id: number; time: string; remaining: number }[]
 let orders: { couponCode?: string }[]
+let orderDelay: number
 
 const priceOf = (line: OrderLine) => line.quantity * menu.items.find((i) => i.id === line.menuItemId)!.priceM!
 
-function answer(url: string, body: { lines: OrderLine[]; couponCode?: string }) {
+function answer(url: string, body: { lines: OrderLine[]; phone?: string; couponCode?: string }) {
   if (url === '/api/menu') return Response.json(menu)
   if (url === '/api/slots')
     return Response.json({ date: '2026-12-25', isToday: false, branch: 'Ramat Gan', slots })
   if (body.couponCode && body.couponCode !== 'FRESH10')
     return Response.json({ code: 'coupon_invalid', message: `${body.couponCode} isn't a valid coupon code.`, field: 'couponCode' }, { status: 400 })
+  if (body.phone?.replace(/\D/g, '').startsWith('972') && body.phone.replace(/\D/g, '').length < 11)
+    return Response.json({ code: 'invalid', message: 'Please enter a valid mobile phone number.', field: 'phone' }, { status: 400 })
   const subtotal = body.lines.reduce((sum, line) => sum + priceOf(line), 0)
   const couponDiscount = body.couponCode ? subtotal / 10 : 0
   const quote = {
@@ -44,8 +47,10 @@ beforeEach(() => {
   slots = [{ id: 7, time: '08:00', remaining: 5 }]
   online = true
   orders = []
+  orderDelay = 0
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!online) throw new TypeError('Failed to fetch')
+    if (url === '/api/orders') await new Promise((done) => setTimeout(done, orderDelay))
     return answer(url, JSON.parse((init?.body as string) ?? '{}'))
   })
 })
@@ -68,15 +73,14 @@ const basket = () => within(screen.getByRole('heading', { name: 'Your basket' })
 const basketLine = (name: string) => within(basket().getByText(`${name} · M`).closest<HTMLElement>('.basket-line')!)
 
 async function openKiosk() {
+  const router = createMemoryRouter([
+    { path: '/', element: <KioskMenu /> },
+    { path: '/checkout', element: <Checkout /> },
+  ])
   render(
-    <MemoryRouter>
-      <BasketProvider>
-        <Routes>
-          <Route path="/" element={<KioskMenu />} />
-          <Route path="/checkout" element={<Checkout />} />
-        </Routes>
-      </BasketProvider>
-    </MemoryRouter>,
+    <BasketProvider>
+      <RouterProvider router={router} />
+    </BasketProvider>,
   )
   await wait(0)
 }
@@ -182,4 +186,60 @@ test('a chosen pickup time that has started is let go of too', async () => {
   slots = [{ id: 8, time: '08:10', remaining: 5 }]
   await wait(30_000)
   expect(screen.getByRole('alert').textContent).toBe('08:00 has already passed. Please choose another pickup time.')
+})
+
+test('when a second chosen time fills up, the error names that one', async () => {
+  slots.push({ id: 8, time: '08:10', remaining: 5 }, { id: 9, time: '08:20', remaining: 5 })
+  await fillCheckout('')
+  online = false
+  await click(button('Place order'))
+  expect(screen.getByRole('alert').textContent).toMatch(/Cannot reach the server/)
+
+  online = true
+  slots = slots.map((s) => (s.id === 7 ? { ...s, remaining: 0 } : s))
+  await wait(30_000)
+  expect(screen.getByRole('alert').textContent).toMatch(/^08:00 just filled up/)
+
+  await click(screen.getByRole('radio', { name: /08:10/ }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  slots = slots.map((s) => (s.id === 8 ? { ...s, remaining: 0 } : s))
+  await wait(30_000)
+  expect(screen.getByRole('alert').textContent).toMatch(/^08:10 just filled up/)
+})
+
+test('"Back to menu" waits while an order is being placed, so the confirmation is always shown', async () => {
+  await fillCheckout('')
+  orderDelay = 5_000
+  await click(button('Place order'))
+  await click(screen.getByRole('link', { name: 'Back to menu' }))
+  screen.getByRole('heading', { name: 'Checkout' })
+
+  await wait(5_000)
+  screen.getByRole('heading', { name: 'Order #1 is placed' })
+  await click(button('Start a new order'))
+  basket().getByText(/Your basket is empty/)
+})
+
+test('a half-typed number with the country code does not hold back the basket total', async () => {
+  await openKiosk()
+  await add('Green Boost')
+  fireEvent.change(screen.getByLabelText(/Mobile phone/), { target: { value: '+972 50-555-0' } })
+  await click(basketLine('Green Boost').getByRole('button', { name: 'One more' }))
+  basketLine('Green Boost').getByText('₪48')
+  expect(button('Pickup time').disabled).toBe(false)
+})
+
+test('emptying the basket also clears the phone number, for the next customer', async () => {
+  await openKiosk()
+  await add('Green Boost')
+  await add('Berry Blast')
+  const phone = () => screen.getByLabelText<HTMLInputElement>(/Mobile phone/).value
+  fireEvent.change(screen.getByLabelText(/Mobile phone/), { target: { value: '0505550142' } })
+
+  await click(basketLine('Green Boost').getByRole('button', { name: 'Remove' }))
+  expect(phone()).toBe('0505550142')
+  await click(basketLine('Berry Blast').getByRole('button', { name: 'One less' }))
+  await wait(1_200) // the button says "Added" for a moment
+  await add('Berry Blast')
+  expect(phone()).toBe('')
 })
