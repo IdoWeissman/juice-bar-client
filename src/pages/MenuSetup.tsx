@@ -154,7 +154,7 @@ export default function MenuSetup() {
               type="number"
               min={2}
               max={100}
-              value={menu.punchCardSize}
+              value={menu.punchCardSize || ''} // empty while typing; the API rejects 0
               onChange={(e) => change({ punchCardSize: Number(e.target.value) })}
             />
           </label>

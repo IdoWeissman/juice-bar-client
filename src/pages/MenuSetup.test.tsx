@@ -82,3 +82,16 @@ test('staff cancel an extra edit and the saved extra stays as it was', async () 
   await screen.findByText('Menu saved.')
   expect(saved.extras[0]).toEqual({ id: 1, name: 'Ginger', price: 3, isFree: false })
 })
+
+test('staff clear the punch card number and type a new one', async () => {
+  const user = await openMenuSetup()
+  const size = screen.getByLabelText<HTMLInputElement>('Drinks to collect before one is free')
+
+  await user.clear(size)
+  expect(size.value).toBe('')
+  await user.type(size, '12')
+  await user.click(button('Save menu'))
+
+  await screen.findByText('Menu saved.')
+  expect(saved.punchCardSize).toBe(12)
+})
