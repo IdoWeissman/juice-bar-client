@@ -44,7 +44,7 @@ export default function MenuSetup() {
     change({ extras: menu.extras.map((ex, i) => (i === index ? extra : ex)) })
 
   const openForm = (index: number | null, startPaid = false) => {
-    setForm({ index, startPaid, version: form.version + 1 })
+    setForm((f) => ({ index, startPaid, version: f.version + 1 }))
     setFormNotice('')
   }
 
