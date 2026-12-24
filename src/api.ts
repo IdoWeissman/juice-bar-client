@@ -69,6 +69,7 @@ export interface Slot {
 }
 
 export interface SlotsResponse {
+  branch: string
   date: string
   isToday: boolean
   slots: Slot[]

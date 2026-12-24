@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { api, ApiError, money, phoneLooksComplete, pickupDay, type PlacedOrder, type Quote, type SlotsResponse } from '../api'
+import { api, ApiError, money, phoneLooksComplete, pickupDay, type PlacedOrder, type Quote, type Slot, type SlotsResponse } from '../api'
 import { useBasket } from '../basketContext'
 import TopBar from '../TopBar'
 import { useQuote } from '../useQuote'
@@ -14,7 +14,7 @@ export default function Checkout() {
   const navigate = useNavigate()
   const [slots, setSlots] = useState<SlotsResponse | null>(null)
   const [slotsError, setSlotsError] = useState('')
-  const [slotId, setSlotId] = useState<number | null>(null)
+  const [picked, setPicked] = useState<Slot | null>(null)
   const [banner, setBanner] = useState('')
   const [name, setName] = useState('')
   const [couponInput, setCouponInput] = useState('')
@@ -44,6 +44,15 @@ export default function Checkout() {
     return () => clearInterval(timer)
   }, [loadSlots])
 
+  // The picked time as of the last check: it may have filled up, or started, while the customer was typing.
+  const latest = slots?.slots.find((s) => s.id === picked?.id)
+  const slot = latest && latest.remaining > 0 ? latest : null
+  const lostSlot =
+    picked && slots && !slot && !placing
+      ? `${picked.time} ${latest ? 'just filled up' : 'has already passed'}. Please choose another pickup time.`
+      : ''
+  const notice = banner || lostSlot
+
   const couponRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
@@ -69,23 +78,23 @@ export default function Checkout() {
     const missing: Record<string, string> = {}
     if (!name.trim()) missing.name = 'Please enter your name.'
     if (!phoneLooksComplete(basket.phone)) missing.phone = 'Please enter a valid mobile phone number.'
-    if (slotId === null) missing.slotId = 'Please choose a pickup time.'
+    if (!slot) missing.slotId = 'Please choose a pickup time.'
     setErrors(missing)
-    if (Object.keys(missing).length > 0) return
+    if (!slot || Object.keys(missing).length > 0) return
 
     setPlacing(true)
     setBanner('')
     try {
       setPlaced(
         // The code as typed, even if Apply was never pressed: a good one counts and a bad one stops the order.
-        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: typedCode || undefined, slotId: slotId! }),
+        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: typedCode || undefined, slotId: slot.id }),
       )
       basket.clear() // now, not on "Start a new order": a refresh must not bring a placed order back
     } catch (e) {
       const err = e as ApiError
       if (err.field === 'slotId' || err.code === 'slot_full') {
         setBanner(err.message)
-        setSlotId(null)
+        setPicked(null)
         loadSlots()
       } else if (err.field === 'couponCode') {
         setCoupon(null)
@@ -103,8 +112,6 @@ export default function Checkout() {
     }
   }
 
-  const slot = slots?.slots.find((s) => s.id === slotId)
-
   return (
     <>
       <TopBar>
@@ -115,14 +122,14 @@ export default function Checkout() {
 
         <section className="card">
           <div className="card-head">
-            <h2 className="card-title">Pickup time</h2>
+            <h2 className="card-title">Pickup time{slots && ` · ${slots.branch}`}</h2>
             <span className="muted">{slots && `${slots.isToday ? 'Today' : pickupDay(false, slots.date)}, 10-minute slots`}</span>
           </div>
           {slots && slots.slots.length === 0 && <p className="muted">No pickup times are left. Please ask the staff.</p>}
           <div className="slots" role="radiogroup" aria-label="Pickup time">
             {slots?.slots.slice(0, showAllSlots ? undefined : FIRST_SLOTS).map((s) => {
               const full = s.remaining <= 0
-              const selected = s.id === slotId
+              const selected = s.id === slot?.id
               return (
                 <button
                   key={s.id}
@@ -131,7 +138,7 @@ export default function Checkout() {
                   disabled={full}
                   className={`slot${full ? ' full' : ''}${selected ? ' selected' : ''}`}
                   onClick={() => {
-                    setSlotId(s.id)
+                    setPicked(s)
                     setErrors({ ...errors, slotId: '' })
                   }}
                 >
@@ -147,10 +154,10 @@ export default function Checkout() {
             </button>
           )}
           {slotsError && <p className="error-text">{slotsError}</p>}
-          {errors.slotId && <p className="error-text">{errors.slotId}</p>}
-          {banner && (
+          {errors.slotId && !lostSlot && <p className="error-text">{errors.slotId}</p>}
+          {notice && (
             <p className="notice" role="alert" ref={bannerRef}>
-              <strong>{banner.split('. ')[0]}.</strong> {banner.split('. ').slice(1).join('. ')}
+              <strong>{notice.split('. ')[0]}.</strong> {notice.split('. ').slice(1).join('. ')}
             </p>
           )}
         </section>
@@ -209,7 +216,7 @@ export default function Checkout() {
           {couponError && <p className="error-text">{couponError}</p>}
         </section>
 
-        <section className="card page-end">
+        <section className="card summary-card page-end">
           <h2 className="card-title">Order summary</h2>
           {quoteError && (
             <p className="error-text">
@@ -218,7 +225,7 @@ export default function Checkout() {
           )}
           {quote ? <Summary quote={quote} /> : <p className="muted">Calculating…</p>}
           <p className="muted">
-            {slots && slot ? `Pickup ${pickupDay(slots.isToday, slots.date)} at ${slot.time}.` : 'Choose a pickup time.'}
+            {slots && slot ? `Pickup ${pickupDay(slots.isToday, slots.date)} at ${slot.time}, ${slots.branch}.` : lostSlot || 'Choose a pickup time.'}
             {quote?.punchCard && ` Punch card after this order: ${quote.punchCard.after} of ${quote.punchCard.size} drinks.`}
           </p>
           <button className="btn-primary" onClick={placeOrder} disabled={placing || !quote || !!quoteError}>
