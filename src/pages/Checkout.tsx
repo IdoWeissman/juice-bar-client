@@ -24,7 +24,9 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false)
   const [placed, setPlaced] = useState<PlacedOrder | null>(null)
   const [showAllSlots, setShowAllSlots] = useState(false)
-  const { quote, error: quoteError } = useQuote(basket.lines, basket.phone, coupon?.code)
+  const typedCode = couponInput.trim().toUpperCase()
+  const applied = coupon?.code === typedCode ? coupon : null // editing the code takes the discount off again
+  const { quote, error: quoteError } = useQuote(basket.lines, basket.phone, applied?.code)
 
   const loadSlots = useCallback(() => {
     api.slots().then(
@@ -42,6 +44,7 @@ export default function Checkout() {
     return () => clearInterval(timer)
   }, [loadSlots])
 
+  const couponRef = useRef<HTMLInputElement>(null)
   const bannerRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (banner) bannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -51,12 +54,11 @@ export default function Checkout() {
   if (basket.lines.length === 0) return <Navigate to="/" replace />
 
   const applyCoupon = async () => {
-    const code = couponInput.trim().toUpperCase()
     setCouponError('')
-    if (!code) return setCoupon(null)
+    if (!typedCode) return
     try {
-      const q = await api.quote({ lines: basket.lines, couponCode: code })
-      setCoupon({ code, message: `${code} applied: ${q.couponPercent}% off your order.` })
+      const q = await api.quote({ lines: basket.lines, couponCode: typedCode })
+      setCoupon({ code: typedCode, message: `${typedCode} applied: ${q.couponPercent}% off your order.` })
     } catch (e) {
       setCoupon(null)
       setCouponError((e as ApiError).message)
@@ -75,7 +77,8 @@ export default function Checkout() {
     setBanner('')
     try {
       setPlaced(
-        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: coupon?.code, slotId: slotId! }),
+        // The code as typed, even if Apply was never pressed: a good one counts and a bad one stops the order.
+        await api.placeOrder({ lines: basket.lines, name, phone: basket.phone, couponCode: typedCode || undefined, slotId: slotId! }),
       )
       basket.clear() // now, not on "Start a new order": a refresh must not bring a placed order back
     } catch (e) {
@@ -87,6 +90,7 @@ export default function Checkout() {
       } else if (err.field === 'couponCode') {
         setCoupon(null)
         setCouponError(err.message)
+        couponRef.current?.focus()
       } else if (err.field === 'name' || err.field === 'phone') {
         setErrors({ [err.field]: err.message })
       } else if (err.field === 'lines') {
@@ -187,12 +191,12 @@ export default function Checkout() {
           <div className="coupon">
             <input
               className="input"
+              ref={couponRef}
               aria-label="Coupon code"
               value={couponInput}
               aria-invalid={!!couponError}
               onChange={(e) => {
                 setCouponInput(e.target.value)
-                setCoupon(null)
                 setCouponError('')
               }}
               onKeyDown={(e) => e.key === 'Enter' && applyCoupon()}
@@ -201,7 +205,7 @@ export default function Checkout() {
               Apply
             </button>
           </div>
-          {coupon && <p className="muted">{coupon.message}</p>}
+          {applied && <p className="muted">{applied.message}</p>}
           {couponError && <p className="error-text">{couponError}</p>}
         </section>
 
