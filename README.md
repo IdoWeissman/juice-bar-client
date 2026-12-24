@@ -2,7 +2,7 @@
 
 React + TypeScript (Vite) app with the three screens: Menu setup (`/setup`), Menu and basket (`/`) and Checkout (`/checkout`).
 
-The full instructions, from a clean clone to running app and tests, and the rule decisions are in the server repo's README: `../juice-bar-server/README.md`.
+The full instructions, from a clean clone to running app and tests, and the rule decisions are in the server repo's README: [juice-bar-server](https://github.com/IdoWeissman/juice-bar-server#readme).
 
 Quick start, with the API already running on http://localhost:5080:
 
