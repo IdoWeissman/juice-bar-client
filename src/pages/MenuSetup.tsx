@@ -319,6 +319,12 @@ function ExtrasCard(props: {
     setError('')
   }
 
+  const stopEdit = () => {
+    setEditing(null)
+    setDraft({ name: '', price: '', isFree: false })
+    setError('')
+  }
+
   const commit = () => {
     const price = priceOrNull(draft.price)
     if (!draft.name.trim()) return setError('Enter an extra name.')
@@ -331,9 +337,7 @@ function ExtrasCard(props: {
     }
     if (editing === null) props.onChange([...props.extras, extra])
     else props.setExtra(editing, extra)
-    setEditing(null)
-    setDraft({ name: '', price: '', isFree: false })
-    setError('')
+    stopEdit()
   }
 
   const draftCells = (
@@ -386,12 +390,14 @@ function ExtrasCard(props: {
                 <button className="link-btn" onClick={commit}>
                   Done
                 </button>
+                <button className="link-btn" onClick={stopEdit}>
+                  Cancel
+                </button>
                 <button
                   className="link-btn danger"
                   onClick={() => {
                     props.onChange(props.extras.filter((_, j) => j !== i))
-                    setEditing(null)
-                    setDraft({ name: '', price: '', isFree: false })
+                    stopEdit()
                   }}
                 >
                   Remove

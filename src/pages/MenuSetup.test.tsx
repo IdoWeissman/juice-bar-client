@@ -69,3 +69,16 @@ test('staff turn a free item into a paid one by unticking Free and entering pric
   await screen.findByText('Menu saved.')
   expect(savedItem('Water cup')).toMatchObject({ isFree: false, priceS: 2, priceM: 3, priceL: 4 })
 })
+
+test('staff cancel an extra edit and the saved extra stays as it was', async () => {
+  const user = await openMenuSetup()
+
+  await user.click(within(screen.getByText('Ginger').closest('[role=row]') as HTMLElement).getByRole('button', { name: 'Edit' }))
+  await user.clear(screen.getByLabelText('Extra price'))
+  await user.type(screen.getByLabelText('Extra price'), '99')
+  await user.click(button('Cancel'))
+  await user.click(button('Save menu'))
+
+  await screen.findByText('Menu saved.')
+  expect(saved.extras[0]).toEqual({ id: 1, name: 'Ginger', price: 3, isFree: false })
+})
