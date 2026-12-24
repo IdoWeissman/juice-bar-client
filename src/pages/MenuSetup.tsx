@@ -9,6 +9,7 @@ export default function MenuSetup() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [loadError, setLoadError] = useState('')
   const [editingItem, setEditingItem] = useState<number | null>(null)
+  const [startPaid, setStartPaid] = useState(false)
   const [itemPending, setItemPending] = useState(false)
   const [extraPending, setExtraPending] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -35,6 +36,11 @@ export default function MenuSetup() {
   const setItem = (index: number, item: MenuItem) => change({ items: menu.items.map((it, i) => (i === index ? item : it)) })
   const setExtra = (index: number, extra: Extra) =>
     change({ extras: menu.extras.map((ex, i) => (i === index ? extra : ex)) })
+
+  const editItem = (index: number, asPaid = false) => {
+    setEditingItem(index)
+    setStartPaid(asPaid)
+  }
 
   const save = async () => {
     const pending = itemPending ? 'item' : extraPending ? 'extra' : null
@@ -95,7 +101,7 @@ export default function MenuSetup() {
                     onChange={(e) =>
                       e.target.checked || hasAllPrices(item)
                         ? setItem(i, { ...item, isFree: e.target.checked })
-                        : setEditingItem(i) // a paid item needs prices: enter them in the form
+                        : editItem(i, true) // a paid item needs prices: enter them in the form
                     }
                     aria-label={`${item.name} is free`}
                   />
@@ -110,7 +116,7 @@ export default function MenuSetup() {
                   />
                 </label>
                 <span className="c-edit">
-                  <button className="link-btn" onClick={() => setEditingItem(i)}>
+                  <button className="link-btn" onClick={() => editItem(i)}>
                     Edit
                   </button>
                 </span>
@@ -123,6 +129,7 @@ export default function MenuSetup() {
           key={editingItem ?? `new-${menu.items.length}`}
           categories={menu.categories}
           editing={editingItem === null ? null : menu.items[editingItem]}
+          startPaid={startPaid}
           onSubmit={(item) => {
             if (editingItem === null) change({ items: [...menu.items, item] })
             else setItem(editingItem, item)
@@ -179,6 +186,7 @@ function priceOrNull(text: string): number | null {
 function ItemForm(props: {
   categories: string[]
   editing: MenuItem | null
+  startPaid: boolean
   onSubmit: (item: MenuItem) => void
   onRemove: () => void
   onCancel: () => void
@@ -193,7 +201,7 @@ function ItemForm(props: {
     M: editing?.priceM?.toString() ?? '',
     L: editing?.priceL?.toString() ?? '',
   })
-  const [isFree, setIsFree] = useState(editing?.isFree ?? false)
+  const [isFree, setIsFree] = useState(editing !== null && editing.isFree && !props.startPaid)
   const [error, setError] = useState('')
   const card = useRef<HTMLElement>(null)
 

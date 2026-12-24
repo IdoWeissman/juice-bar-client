@@ -1,0 +1,71 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Menu, MenuItem } from '../api'
+import MenuSetup from './MenuSetup'
+
+// The screen runs for real; only HTTP is faked. The fake keeps the saved menu like the API does:
+// PUT replaces the menu, new rows get ids, free rows lose their prices.
+let saved: Menu
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = () => {} // not in jsdom
+  saved = {
+    categories: ['Juice', 'Smoothie', 'Protein shake'],
+    items: [
+      { id: 1, name: 'Green Boost', category: 'Juice', description: '', priceS: 19, priceM: 24, priceL: 29, isFree: false, onMenu: true },
+      { id: 2, name: 'Water cup', category: 'Juice', description: '', priceS: null, priceM: null, priceL: null, isFree: true, onMenu: false },
+    ],
+    extras: [
+      { id: 1, name: 'Ginger', price: 3, isFree: false },
+      { id: 2, name: 'Ice', price: null, isFree: true },
+    ],
+    punchCardSize: 10,
+  }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url !== '/api/admin/menu') throw new Error(`Unexpected request: ${url}`)
+    if (init?.method === 'PUT') {
+      const menu = JSON.parse(init.body as string) as Menu
+      saved = {
+        categories: saved.categories,
+        items: menu.items.map((item, i) => ({
+          ...item,
+          id: item.id ?? 100 + i,
+          ...(item.isFree && { priceS: null, priceM: null, priceL: null }),
+        })),
+        extras: menu.extras.map((extra, i) => ({ ...extra, id: extra.id ?? 100 + i, price: extra.isFree ? null : extra.price })),
+        punchCardSize: menu.punchCardSize,
+      }
+    }
+    return Response.json(saved)
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+async function openMenuSetup() {
+  render(<MenuSetup />, { wrapper: MemoryRouter })
+  await screen.findByText('Green Boost')
+  return userEvent.setup()
+}
+
+const button = (name: string) => screen.getByRole('button', { name })
+const savedItem = (name: string) => saved.items.find((i) => i.name === name) as MenuItem
+
+test('staff turn a free item into a paid one by unticking Free and entering prices', async () => {
+  const user = await openMenuSetup()
+
+  await user.click(screen.getByLabelText('Water cup is free'))
+  await user.type(screen.getByLabelText('Price S (₪)'), '2')
+  await user.type(screen.getByLabelText('Price M (₪)'), '3')
+  await user.type(screen.getByLabelText('Price L (₪)'), '4')
+  await user.click(button('Update item'))
+  await user.click(button('Save menu'))
+
+  await screen.findByText('Menu saved.')
+  expect(savedItem('Water cup')).toMatchObject({ isFree: false, priceS: 2, priceM: 3, priceL: 4 })
+})
