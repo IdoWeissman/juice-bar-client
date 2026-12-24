@@ -89,6 +89,8 @@ export default function Checkout() {
         setCouponError(err.message)
       } else if (err.field === 'name' || err.field === 'phone') {
         setErrors({ [err.field]: err.message })
+      } else if (err.field === 'lines') {
+        setBanner(`${err.message} Go back to the menu to change your basket.`)
       } else {
         setBanner(err.message)
       }
@@ -205,7 +207,11 @@ export default function Checkout() {
 
         <section className="card">
           <h2 className="card-title">Order summary</h2>
-          {quoteError && <p className="error-text">{quoteError.message}</p>}
+          {quoteError && (
+            <p className="error-text">
+              {quoteError.message} {quoteError.field === 'lines' && <Link to="/">Change your basket</Link>}
+            </p>
+          )}
           {quote ? <Summary quote={quote} /> : <p className="muted">Calculating…</p>}
           <p className="muted">
             {slot ? `Pickup ${slots?.isToday ? 'today' : slots?.date} at ${slot.time}.` : 'Choose a pickup time.'}
