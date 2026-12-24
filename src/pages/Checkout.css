@@ -1,0 +1,111 @@
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px;
+  background: #fff;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.slot-time {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.slot-state {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.slot.full {
+  background: var(--disabled);
+  border-color: var(--disabled);
+  cursor: not-allowed;
+}
+
+.slot.full .slot-time {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.slot.selected {
+  background: var(--purple);
+  border-color: var(--purple);
+  color: #fff;
+}
+
+.slot.selected .slot-state {
+  color: #fff;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.coupon {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+
+.summary-line,
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.summary-row.rule {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+
+.summary-row.discount {
+  color: var(--purple);
+}
+
+.summary-row.total {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .slots {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .details {
+    grid-template-columns: 1fr;
+  }
+}
+
+.more-slots {
+  margin-top: 12px;
+}

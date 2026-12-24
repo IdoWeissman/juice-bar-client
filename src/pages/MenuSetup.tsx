@@ -1,0 +1,412 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
+import { api, ApiError, money, SIZES, type Extra, type Menu, type MenuItem } from '../api'
+import TopBar from '../TopBar'
+import './MenuSetup.css'
+
+/** Staff screen: edits a local copy of the whole menu; "Save menu" sends it to the API in one request. */
+export default function MenuSetup() {
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [editingItem, setEditingItem] = useState<number | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [status, setStatus] = useState<{ kind: 'saving' | 'saved' | 'error'; text: string } | null>(null)
+
+  useEffect(() => {
+    api.adminMenu().then(setMenu, (e: ApiError) => setLoadError(e.message))
+  }, [])
+
+  if (!menu) {
+    return (
+      <>
+        <TopBar />
+        <main className="page">{loadError ? <p className="error-text">{loadError}</p> : <p className="muted">Loading…</p>}</main>
+      </>
+    )
+  }
+
+  const change = (next: Partial<Menu>) => {
+    setMenu({ ...menu, ...next })
+    setDirty(true)
+    setStatus(null)
+  }
+  const setItem = (index: number, item: MenuItem) => change({ items: menu.items.map((it, i) => (i === index ? item : it)) })
+  const setExtra = (index: number, extra: Extra) =>
+    change({ extras: menu.extras.map((ex, i) => (i === index ? extra : ex)) })
+
+  const save = async () => {
+    setStatus({ kind: 'saving', text: 'Saving…' })
+    try {
+      setMenu(await api.saveMenu(menu))
+      setDirty(false)
+      setEditingItem(null)
+      setStatus({ kind: 'saved', text: 'Menu saved.' })
+    } catch (e) {
+      setStatus({ kind: 'error', text: (e as ApiError).message })
+    }
+  }
+
+  return (
+    <>
+      <TopBar>
+        <Link to="/">Open kiosk</Link>
+      </TopBar>
+      <main className="page">
+        <div>
+          <h1 className="page-title">Menu setup</h1>
+          <p className="muted">Define what the kiosk sells: items, prices per size, extras and what is free.</p>
+        </div>
+
+        <section className="card">
+          <h2 className="card-title">Menu items</h2>
+          <div className="setup-table items-table" role="table">
+            <div className="setup-row setup-head" role="row">
+              <span className="c-name">Item</span>
+              <span className="c-cat">Category</span>
+              {SIZES.map((s) => (
+                <span key={s} className={`c-${s}`}>{s}</span>
+              ))}
+              <span className="c-free">Free</span>
+              <span className="c-on">On menu</span>
+              <span className="c-edit">Edit</span>
+            </div>
+            {menu.items.map((item, i) => (
+              <div key={item.id ?? `new-${i}`} className={`setup-row${editingItem === i ? ' is-editing' : ''}`} role="row">
+                <span className="c-name strong">{item.name}</span>
+                <span className="c-cat">{item.category}</span>
+                {SIZES.map((s) => (
+                  <span key={s} className={`c-${s}`}>
+                    <span className="size-label">{s} </span>
+                    {item.isFree ? 'Free' : money(item[`price${s}`] ?? 0)}
+                  </span>
+                ))}
+                <label className="c-free">
+                  <span className="mobile-label">Free</span>
+                  <input
+                    type="checkbox"
+                    checked={item.isFree}
+                    onChange={(e) =>
+                      e.target.checked || hasAllPrices(item)
+                        ? setItem(i, { ...item, isFree: e.target.checked })
+                        : setEditingItem(i) // a paid item needs prices: enter them in the form
+                    }
+                    aria-label={`${item.name} is free`}
+                  />
+                </label>
+                <label className="c-on">
+                  <span className="mobile-label">On menu</span>
+                  <input
+                    type="checkbox"
+                    checked={item.onMenu}
+                    onChange={(e) => setItem(i, { ...item, onMenu: e.target.checked })}
+                    aria-label={`${item.name} is on the menu`}
+                  />
+                </label>
+                <span className="c-edit">
+                  <button className="link-btn" onClick={() => setEditingItem(i)}>
+                    Edit
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <ItemForm
+          key={editingItem ?? `new-${menu.items.length}`}
+          categories={menu.categories}
+          editing={editingItem === null ? null : menu.items[editingItem]}
+          onSubmit={(item) => {
+            if (editingItem === null) change({ items: [...menu.items, item] })
+            else setItem(editingItem, item)
+            setEditingItem(null)
+          }}
+          onRemove={() => {
+            change({ items: menu.items.filter((_, i) => i !== editingItem) })
+            setEditingItem(null)
+          }}
+          onCancel={() => setEditingItem(null)}
+        />
+
+        <ExtrasCard extras={menu.extras} onChange={(extras) => change({ extras })} setExtra={setExtra} />
+
+        <section className="card">
+          <h2 className="card-title">Punch card</h2>
+          <label className="punch-field">
+            Drinks to collect before one is free
+            <input
+              className="input small punch-input"
+              type="number"
+              min={2}
+              max={100}
+              value={menu.punchCardSize}
+              onChange={(e) => change({ punchCardSize: Number(e.target.value) })}
+            />
+          </label>
+        </section>
+
+        <div className="action-bar">
+          <span className={status?.kind === 'error' ? 'error-text' : 'muted'} role="status">
+            {status?.text ?? (dirty ? 'You have unsaved changes.' : 'Changes appear on the kiosk after saving.')}
+          </span>
+          <button className="btn-primary" onClick={save} disabled={status?.kind === 'saving'}>
+            Save menu
+          </button>
+        </div>
+      </main>
+    </>
+  )
+}
+
+function hasAllPrices(item: MenuItem) {
+  return item.priceS !== null && item.priceM !== null && item.priceL !== null
+}
+
+function priceOrNull(text: string): number | null {
+  const value = Number(text)
+  return text.trim() === '' || !Number.isFinite(value) || value <= 0 ? null : Math.round(value * 100) / 100
+}
+
+/** "Add an item" from the design; also edits an existing item when one is chosen with Edit. */
+function ItemForm(props: {
+  categories: string[]
+  editing: MenuItem | null
+  onSubmit: (item: MenuItem) => void
+  onRemove: () => void
+  onCancel: () => void
+}) {
+  const { editing } = props
+  const [name, setName] = useState(editing?.name ?? '')
+  const [category, setCategory] = useState(editing?.category ?? props.categories[0])
+  const [description, setDescription] = useState(editing?.description ?? '')
+  const [prices, setPrices] = useState<Record<string, string>>({
+    S: editing?.priceS?.toString() ?? '',
+    M: editing?.priceM?.toString() ?? '',
+    L: editing?.priceL?.toString() ?? '',
+  })
+  const [isFree, setIsFree] = useState(editing?.isFree ?? false)
+  const [error, setError] = useState('')
+  const card = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (editing) card.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [editing])
+
+  const submit = () => {
+    const [priceS, priceM, priceL] = SIZES.map((s) => priceOrNull(prices[s]))
+    if (!name.trim()) return setError('Enter an item name.')
+    if (!isFree && (priceS === null || priceM === null || priceL === null))
+      return setError('Enter a price above 0 for S, M and L, or mark the item free.')
+    props.onSubmit({
+      id: editing?.id ?? null,
+      name: name.trim(),
+      category,
+      description: description.trim(),
+      priceS,
+      priceM,
+      priceL,
+      isFree,
+      onMenu: editing?.onMenu ?? true,
+    })
+  }
+
+  return (
+    <section className="card" ref={card}>
+      <h2 className="card-title">{editing ? `Edit ${editing.name}` : 'Add an item'}</h2>
+      <div className="form-grid three">
+        <label className="field">
+          Item name
+          <input className="input" placeholder="Mango Lassi" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="field">
+          Category
+          <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
+            {props.categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Description
+          <input
+            className="input"
+            placeholder="Mango, yoghurt and cardamom."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="form-grid prices">
+        {SIZES.map((s, i) => (
+          <label key={s} className="field">
+            Price {s} (₪)
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="0.5"
+              inputMode="decimal"
+              placeholder={String(20 + i * 5)}
+              value={isFree ? '' : prices[s]}
+              disabled={isFree}
+              onChange={(e) => setPrices({ ...prices, [s]: e.target.value })}
+            />
+          </label>
+        ))}
+        <label className="check-label">
+          <input type="checkbox" checked={isFree} onChange={(e) => setIsFree(e.target.checked)} />
+          This item is free
+        </label>
+      </div>
+      {error && <p className="error-text">{error}</p>}
+      <div className="form-actions">
+        <button className="btn-outline" onClick={submit}>
+          {editing ? 'Update item' : 'Add item'}
+        </button>
+        {editing && (
+          <>
+            <button className="link-btn" onClick={props.onCancel}>
+              Cancel
+            </button>
+            <button className="link-btn danger" onClick={props.onRemove}>
+              Remove item
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function ExtrasCard(props: { extras: Extra[]; onChange: (extras: Extra[]) => void; setExtra: (i: number, e: Extra) => void }) {
+  const [editing, setEditing] = useState<number | null>(null)
+  const [draft, setDraft] = useState({ name: '', price: '', isFree: false })
+  const [error, setError] = useState('')
+
+  const startEdit = (i: number, isFree = props.extras[i].isFree) => {
+    const extra = props.extras[i]
+    setEditing(i)
+    setDraft({ name: extra.name, price: extra.price?.toString() ?? '', isFree })
+    setError('')
+  }
+
+  const commit = () => {
+    const price = priceOrNull(draft.price)
+    if (!draft.name.trim()) return setError('Enter an extra name.')
+    if (!draft.isFree && price === null) return setError('Enter a price above 0, or mark the extra free.')
+    const extra: Extra = {
+      id: editing === null ? null : props.extras[editing].id,
+      name: draft.name.trim(),
+      price: draft.isFree ? null : price,
+      isFree: draft.isFree,
+    }
+    if (editing === null) props.onChange([...props.extras, extra])
+    else props.setExtra(editing, extra)
+    setEditing(null)
+    setDraft({ name: '', price: '', isFree: false })
+    setError('')
+  }
+
+  const draftCells = (
+    <>
+      <input
+        className="input small c-name"
+        placeholder="Extra name"
+        aria-label="Extra name"
+        value={draft.name}
+        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+      />
+      <input
+        className="input small c-price"
+        type="number"
+        min={0}
+        step="0.5"
+        placeholder="Price (₪)"
+        aria-label="Extra price"
+        value={draft.isFree ? '' : draft.price}
+        disabled={draft.isFree}
+        onChange={(e) => setDraft({ ...draft, price: e.target.value })}
+      />
+      <label className="c-free">
+        <span className="mobile-label">Free</span>
+        <input
+          type="checkbox"
+          aria-label="Extra is free"
+          checked={draft.isFree}
+          onChange={(e) => setDraft({ ...draft, isFree: e.target.checked })}
+        />
+      </label>
+    </>
+  )
+
+  return (
+    <section className="card">
+      <h2 className="card-title">Extras</h2>
+      <div className="setup-table extras-table" role="table">
+        <div className="setup-row setup-head" role="row">
+          <span className="c-name">Extra</span>
+          <span className="c-price">Price</span>
+          <span className="c-free">Free</span>
+          <span className="c-edit" />
+        </div>
+        {props.extras.map((extra, i) =>
+          editing === i ? (
+            <div key={extra.id ?? `new-${i}`} className="setup-row is-editing" role="row">
+              {draftCells}
+              <span className="c-edit row-actions">
+                <button className="link-btn" onClick={commit}>
+                  Done
+                </button>
+                <button
+                  className="link-btn danger"
+                  onClick={() => {
+                    props.onChange(props.extras.filter((_, j) => j !== i))
+                    setEditing(null)
+                    setDraft({ name: '', price: '', isFree: false })
+                  }}
+                >
+                  Remove
+                </button>
+              </span>
+            </div>
+          ) : (
+            <div key={extra.id ?? `new-${i}`} className="setup-row" role="row">
+              <span className="c-name strong">{extra.name}</span>
+              <span className="c-price">{extra.isFree ? 'Free' : money(extra.price ?? 0)}</span>
+              <label className="c-free">
+                <span className="mobile-label">Free</span>
+                <input
+                  type="checkbox"
+                  checked={extra.isFree}
+                  disabled={editing !== null}
+                  aria-label={`${extra.name} is free`}
+                  onChange={(e) =>
+                    e.target.checked || extra.price !== null
+                      ? props.setExtra(i, { ...extra, isFree: e.target.checked })
+                      : startEdit(i, false) // a paid extra needs a price: enter it in the row
+                  }
+                />
+              </label>
+              <span className="c-edit">
+                <button className="link-btn" onClick={() => startEdit(i)} disabled={editing !== null}>
+                  Edit
+                </button>
+              </span>
+            </div>
+          ),
+        )}
+        {editing === null && (
+          <div className="setup-row add-row" role="row">
+            {draftCells}
+            <span className="c-edit">
+              <button className="btn-outline small" onClick={commit}>
+                Add extra
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+      {error && <p className="error-text">{error}</p>}
+    </section>
+  )
+}

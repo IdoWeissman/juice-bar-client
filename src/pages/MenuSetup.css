@@ -1,0 +1,159 @@
+.setup-table {
+  font-size: 13px;
+}
+
+.setup-row {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.setup-head {
+  background: #f3f3f6;
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: 8px;
+  border-bottom: 0;
+}
+
+.setup-row.is-editing {
+  background: var(--lavender);
+  border-radius: 8px;
+}
+
+.items-table .setup-row {
+  grid-template-columns: 2fr 1.6fr repeat(3, 0.8fr) 0.7fr 0.8fr 0.6fr;
+}
+
+.extras-table .setup-row {
+  grid-template-columns: 2.4fr 1.6fr 1fr 1fr;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+.size-label,
+.mobile-label {
+  display: none;
+}
+
+.row-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.add-row {
+  border-bottom: 0;
+  padding-top: 14px;
+}
+
+.btn-outline.small {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.form-grid.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.form-grid.prices {
+  grid-template-columns: repeat(3, 1fr) auto;
+  align-items: end;
+}
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  padding-bottom: 12px;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.punch-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.punch-input {
+  width: 90px;
+}
+
+/* Phones: each table row becomes a small card. */
+@media (max-width: 720px) {
+  .setup-head {
+    display: none;
+  }
+
+  .items-table .setup-row {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-areas:
+      'name name edit'
+      'cat cat cat'
+      'S M L'
+      'free on .';
+  }
+
+  .items-table .c-name { grid-area: name; }
+  .items-table .c-cat { grid-area: cat; color: var(--muted); }
+  .items-table .c-S { grid-area: S; }
+  .items-table .c-M { grid-area: M; }
+  .items-table .c-L { grid-area: L; }
+  .items-table .c-free { grid-area: free; }
+  .items-table .c-on { grid-area: on; }
+  .items-table .c-edit { grid-area: edit; justify-self: end; }
+
+  .extras-table .setup-row {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      'name edit'
+      'price free';
+  }
+
+  .extras-table .c-name { grid-area: name; }
+  .extras-table .c-price { grid-area: price; }
+  .extras-table .c-free { grid-area: free; }
+  .extras-table .c-edit { grid-area: edit; justify-self: end; }
+
+  .size-label {
+    display: inline;
+    color: var(--muted);
+  }
+
+  .mobile-label {
+    display: inline;
+    margin-right: 8px;
+    white-space: nowrap;
+  }
+
+  label.c-free,
+  label.c-on {
+    display: flex;
+    align-items: center;
+  }
+
+  .form-grid.three,
+  .form-grid.prices {
+    grid-template-columns: 1fr;
+  }
+
+  .punch-field {
+    flex-wrap: wrap;
+  }
+}
