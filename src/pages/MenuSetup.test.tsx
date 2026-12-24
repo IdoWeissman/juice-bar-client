@@ -95,3 +95,16 @@ test('staff clear the punch card number and type a new one', async () => {
   await screen.findByText('Menu saved.')
   expect(saved.punchCardSize).toBe(12)
 })
+
+test("an item's Free tick in the table is locked while its form is open, so the form cannot undo it", async () => {
+  const user = await openMenuSetup()
+  const free = () => screen.getByLabelText<HTMLInputElement>('Green Boost is free')
+
+  await user.click(within(screen.getByText('Green Boost').closest('[role=row]') as HTMLElement).getByRole('button', { name: 'Edit' }))
+  expect(free().disabled).toBe(true)
+
+  await user.click(screen.getByLabelText('This item is free'))
+  await user.click(button('Update item'))
+  expect(free().disabled).toBe(false)
+  expect(free().checked).toBe(true)
+})

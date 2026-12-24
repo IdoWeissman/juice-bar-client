@@ -98,6 +98,7 @@ export default function MenuSetup() {
                   <input
                     type="checkbox"
                     checked={item.isFree}
+                    disabled={editingItem === i}
                     onChange={(e) =>
                       e.target.checked || hasAllPrices(item)
                         ? setItem(i, { ...item, isFree: e.target.checked })
