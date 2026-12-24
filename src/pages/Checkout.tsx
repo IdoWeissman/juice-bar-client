@@ -13,6 +13,7 @@ export default function Checkout() {
   const basket = useBasket()
   const navigate = useNavigate()
   const [slots, setSlots] = useState<SlotsResponse | null>(null)
+  const [slotsError, setSlotsError] = useState('')
   const [slotId, setSlotId] = useState<number | null>(null)
   const [banner, setBanner] = useState('')
   const [name, setName] = useState('')
@@ -26,7 +27,13 @@ export default function Checkout() {
   const { quote, error: quoteError } = useQuote(basket.lines, basket.phone, coupon?.code)
 
   const loadSlots = useCallback(() => {
-    api.slots().then(setSlots, (e: ApiError) => setBanner(e.message))
+    api.slots().then(
+      (next) => {
+        setSlots(next)
+        setSlotsError('')
+      },
+      (e: ApiError) => setSlotsError(e.message),
+    )
   }, [])
 
   useEffect(() => {
@@ -133,6 +140,7 @@ export default function Checkout() {
               Show later times
             </button>
           )}
+          {slotsError && <p className="error-text">{slotsError}</p>}
           {errors.slotId && <p className="error-text">{errors.slotId}</p>}
           {banner && (
             <p className="notice" role="alert" ref={bannerRef}>

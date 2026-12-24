@@ -92,6 +92,11 @@ export class ApiError extends Error {
     this.code = code
     this.field = field
   }
+
+  /** The request itself was fine (no connection, or the server is down), so the same one may work later. */
+  get isTemporary() {
+    return this.status === 0 || this.status >= 500
+  }
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
