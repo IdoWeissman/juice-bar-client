@@ -1,3 +1,8 @@
+/* Only there to lock the whole form at once; its cards are laid out by .page. */
+.setup-fields {
+  display: contents;
+}
+
 .setup-table {
   font-size: 13px;
 }

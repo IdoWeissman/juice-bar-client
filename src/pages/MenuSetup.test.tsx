@@ -8,6 +8,7 @@ import MenuSetup from './MenuSetup'
 // The screen runs for real; only HTTP is faked. The fake keeps the saved menu like the API does:
 // PUT replaces the menu, new rows get ids, free rows lose their prices.
 let saved: Menu
+let saveReply: Promise<void> // a save is answered once this resolves
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => {} // not in jsdom
@@ -24,9 +25,11 @@ beforeEach(() => {
     ],
     punchCardSize: 10,
   }
+  saveReply = Promise.resolve()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url !== '/api/admin/menu') throw new Error(`Unexpected request: ${url}`)
     if (init?.method === 'PUT') {
+      await saveReply
       const menu = JSON.parse(init.body as string) as Menu
       saved = {
         categories: saved.categories,
@@ -170,4 +173,25 @@ test('after a save, leaving asks nothing', async () => {
   await screen.findByText('Menu saved.')
   await user.click(screen.getByRole('link', { name: 'Open kiosk' }))
   await screen.findByText('The kiosk')
+})
+
+test('nothing can be typed while the menu is saving, and leaving waits for the save', async () => {
+  let reply = () => {}
+  saveReply = new Promise((resolve) => (reply = resolve))
+  const user = await openMenuSetup()
+  await user.click(screen.getByLabelText('Green Boost is on the menu'))
+  await user.click(button('Save menu'))
+
+  await user.click(screen.getByLabelText('Water cup is on the menu'))
+  await user.type(screen.getByLabelText('Item name'), 'Mango')
+  expect(screen.getByLabelText<HTMLInputElement>('Water cup is on the menu').checked).toBe(false)
+  expect(screen.getByLabelText<HTMLInputElement>('Item name').value).toBe('')
+
+  await user.click(screen.getByRole('link', { name: 'Open kiosk' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByText('The kiosk')).toBeNull()
+
+  reply()
+  await screen.findByText('The kiosk')
+  expect(savedItem('Green Boost').onMenu).toBe(false)
 })
