@@ -65,8 +65,6 @@ export interface Quote {
 export interface Slot {
   id: number
   time: string
-  startsAt: string
-  capacity: number
   remaining: number
 }
 
@@ -78,6 +76,8 @@ export interface SlotsResponse {
 
 export interface PlacedOrder {
   orderId: number
+  pickupDate: string
+  isToday: boolean
   pickupTime: string
   name: string
   quote: Quote
@@ -139,6 +139,14 @@ export const api = {
 /** ₪85 for whole amounts, ₪76.50 otherwise, as in the designs. */
 export function money(amount: number): string {
   return `₪${Number.isInteger(amount) ? amount : amount.toFixed(2)}`
+}
+
+/** "today", or the day as "Friday 25 December". The server decides what today is. */
+export function pickupDay(isToday: boolean, date: string): string {
+  if (isToday) return 'today'
+  return new Date(`${date}T00:00`)
+    .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    .replace(',', '')
 }
 
 /** True once the phone has enough digits to be worth sending (the server does the real check). */

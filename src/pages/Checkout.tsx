@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
-import { api, ApiError, money, phoneLooksComplete, type PlacedOrder, type Quote, type SlotsResponse } from '../api'
+import { api, ApiError, money, phoneLooksComplete, pickupDay, type PlacedOrder, type Quote, type SlotsResponse } from '../api'
 import { useBasket } from '../basketContext'
 import TopBar from '../TopBar'
 import { useQuote } from '../useQuote'
@@ -116,7 +116,7 @@ export default function Checkout() {
         <section className="card">
           <div className="card-head">
             <h2 className="card-title">Pickup time</h2>
-            <span className="muted">{slots && (slots.isToday ? 'Today' : slots.date)}, 10-minute slots</span>
+            <span className="muted">{slots && `${slots.isToday ? 'Today' : pickupDay(false, slots.date)}, 10-minute slots`}</span>
           </div>
           {slots && slots.slots.length === 0 && <p className="muted">No pickup times are left. Please ask the staff.</p>}
           <div className="slots" role="radiogroup" aria-label="Pickup time">
@@ -218,7 +218,7 @@ export default function Checkout() {
           )}
           {quote ? <Summary quote={quote} /> : <p className="muted">Calculating…</p>}
           <p className="muted">
-            {slot ? `Pickup ${slots?.isToday ? 'today' : slots?.date} at ${slot.time}.` : 'Choose a pickup time.'}
+            {slots && slot ? `Pickup ${pickupDay(slots.isToday, slots.date)} at ${slot.time}.` : 'Choose a pickup time.'}
             {quote?.punchCard && ` Punch card after this order: ${quote.punchCard.after} of ${quote.punchCard.size} drinks.`}
           </p>
           <button className="btn-primary" onClick={placeOrder} disabled={placing || !quote || !!quoteError}>
@@ -279,7 +279,7 @@ function OrderPlaced({ order, onDone }: { order: PlacedOrder; onDone: () => void
           <h2 className="card-title">Order #{order.orderId} is placed</h2>
           <Summary quote={order.quote} />
           <p className="muted">
-            Pick it up at {order.pickupTime}.
+            Pick it up {pickupDay(order.isToday, order.pickupDate)} at {order.pickupTime}.
             {card && ` Punch card: ${card.after} of ${card.size} drinks.`}
           </p>
           <button className="btn-primary" onClick={onDone}>
