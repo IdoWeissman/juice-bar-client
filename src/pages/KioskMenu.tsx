@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, ApiError, money, SIZES, type Extra, type Menu, type MenuItem, type OrderLine, type Quote, type Size } from '../api'
+import { api, ApiError, MAX_QUANTITY, money, SIZES, type Extra, type Menu, type MenuItem, type OrderLine, type Quote, type Size } from '../api'
 import { useBasket } from '../basketContext'
 import TopBar from '../TopBar'
 import { useQuote } from '../useQuote'
@@ -77,7 +77,7 @@ function ProductCard({ item, extras }: { item: MenuItem; extras: Extra[] }) {
       <button
         className="btn-solid"
         onClick={() => {
-          basket.add(item.id!, size, extraIds)
+          basket.add(item, size, extraIds)
           setExtraIds([])
           setAdded(true)
         }}
@@ -128,7 +128,7 @@ function BasketCard({ menu }: { menu: Menu }) {
   const basket = useBasket()
   const navigate = useNavigate()
   const { quote, error } = useQuote(basket.lines, basket.phone)
-  const [editing, setEditing] = useState<number | null>(null)
+  const [editing, setEditing] = useState<number | null>(null) // a line id
 
   const itemFor = (line: OrderLine) => menu.items.find((i) => i.id === line.menuItemId)
   const extraName = (id: number) => menu.extras.find((e) => e.id === id)?.name ?? 'Unavailable extra'
@@ -142,7 +142,7 @@ function BasketCard({ menu }: { menu: Menu }) {
       {basket.lines.map((line, i) => {
         const item = itemFor(line)
         return (
-          <div key={i} className="basket-line">
+          <div key={line.id} className="basket-line">
             <div className="basket-line-main">
               <div>
                 <div className="strong">
@@ -159,7 +159,7 @@ function BasketCard({ menu }: { menu: Menu }) {
                 <button
                   aria-label="One less"
                   onClick={() =>
-                    line.quantity === 1 ? basket.remove(i) : basket.update(i, { ...line, quantity: line.quantity - 1 })
+                    line.quantity === 1 ? basket.remove(line.id) : basket.update(line.id, { quantity: line.quantity - 1 })
                   }
                 >
                   −
@@ -167,34 +167,28 @@ function BasketCard({ menu }: { menu: Menu }) {
                 <span aria-live="polite">{line.quantity}</span>
                 <button
                   aria-label="One more"
-                  disabled={line.quantity >= 20}
-                  onClick={() => basket.update(i, { ...line, quantity: line.quantity + 1 })}
+                  disabled={line.quantity >= MAX_QUANTITY}
+                  onClick={() => basket.update(line.id, { quantity: line.quantity + 1 })}
                 >
                   +
                 </button>
               </div>
               {item && (
-                <button className="link-btn" onClick={() => setEditing(editing === i ? null : i)}>
-                  {editing === i ? 'Done' : 'Edit'}
+                <button className="link-btn" onClick={() => setEditing(editing === line.id ? null : line.id)}>
+                  {editing === line.id ? 'Done' : 'Edit'}
                 </button>
               )}
-              <button
-                className="link-btn danger"
-                onClick={() => {
-                  basket.remove(i)
-                  setEditing(null)
-                }}
-              >
+              <button className="link-btn danger" onClick={() => basket.remove(line.id)}>
                 Remove
               </button>
             </div>
-            {editing === i && item && (
+            {editing === line.id && item && (
               <div className="basket-line-edit">
-                <SizePicker item={item} size={line.size} onChange={(size) => basket.update(i, { ...line, size })} />
+                <SizePicker item={item} size={line.size} onChange={(size) => basket.update(line.id, { size })} />
                 <ExtraPicker
                   extras={menu.extras}
                   selected={line.extraIds}
-                  onChange={(extraIds) => basket.update(i, { ...line, extraIds })}
+                  onChange={(extraIds) => basket.update(line.id, { extraIds })}
                 />
               </div>
             )}
@@ -220,7 +214,7 @@ function BasketCard({ menu }: { menu: Menu }) {
       )}
       <div className="sum-row subtotal">
         <span>{quote && quote.punchDiscount > 0 ? 'Total' : 'Subtotal'}</span>
-        <span>{quote ? money(quote.subtotal - quote.punchDiscount) : money(0)}</span>
+        <span>{quote ? money(quote.total) : money(0)}</span>
       </div>
 
       <button

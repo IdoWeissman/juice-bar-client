@@ -3,6 +3,9 @@
 export type Size = 'S' | 'M' | 'L'
 export const SIZES: Size[] = ['S', 'M', 'L']
 
+/** The most of one drink in a basket line; the server enforces the same limit. */
+export const MAX_QUANTITY = 20
+
 export interface MenuItem {
   id: number | null
   name: string
@@ -117,15 +120,20 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T
 }
 
+/** Only the customer's choices are sent, never the names the basket keeps for display. */
+function choices(lines: OrderLine[]): OrderLine[] {
+  return lines.map(({ menuItemId, size, quantity, extraIds }) => ({ menuItemId, size, quantity, extraIds }))
+}
+
 export const api = {
   menu: () => request<Menu>('GET', '/menu'),
   adminMenu: () => request<Menu>('GET', '/admin/menu'),
   saveMenu: (menu: Pick<Menu, 'items' | 'extras' | 'punchCardSize'>) => request<Menu>('PUT', '/admin/menu', menu),
   slots: () => request<SlotsResponse>('GET', '/slots'),
   quote: (body: { lines: OrderLine[]; phone?: string; couponCode?: string }) =>
-    request<Quote>('POST', '/orders/quote', body),
+    request<Quote>('POST', '/orders/quote', { ...body, lines: choices(body.lines) }),
   placeOrder: (body: { lines: OrderLine[]; name: string; phone: string; couponCode?: string; slotId: number }) =>
-    request<PlacedOrder>('POST', '/orders', body),
+    request<PlacedOrder>('POST', '/orders', { ...body, lines: choices(body.lines) }),
 }
 
 /** ₪85 for whole amounts, ₪76.50 otherwise, as in the designs. */

@@ -1,13 +1,20 @@
 import { createContext, useContext } from 'react'
-import type { OrderLine, Size } from './api'
+import type { MenuItem, OrderLine, Size } from './api'
+
+/** A drink in the basket. The id stays the same while other lines come and go; the name is kept so the
+ * kiosk can still say which drink it was after staff take it off the menu. */
+export interface BasketLine extends OrderLine {
+  id: number
+  name: string
+}
 
 /** The kiosk basket: drink choices only. Every price comes from the server's quote. */
 export interface Basket {
-  lines: OrderLine[]
+  lines: BasketLine[]
   phone: string
-  add: (menuItemId: number, size: Size, extraIds: number[]) => void
-  update: (index: number, line: OrderLine) => void
-  remove: (index: number) => void
+  add: (item: MenuItem, size: Size, extraIds: number[]) => void
+  update: (lineId: number, change: Partial<OrderLine>) => void
+  remove: (lineId: number) => void
   setPhone: (phone: string) => void
   clear: () => void
 }
