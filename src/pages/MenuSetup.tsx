@@ -9,6 +9,8 @@ export default function MenuSetup() {
   const [menu, setMenu] = useState<Menu | null>(null)
   const [loadError, setLoadError] = useState('')
   const [editingItem, setEditingItem] = useState<number | null>(null)
+  const [itemPending, setItemPending] = useState(false)
+  const [extraPending, setExtraPending] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState<{ kind: 'saving' | 'saved' | 'error'; text: string } | null>(null)
 
@@ -35,6 +37,11 @@ export default function MenuSetup() {
     change({ extras: menu.extras.map((ex, i) => (i === index ? extra : ex)) })
 
   const save = async () => {
+    const pending = itemPending ? 'item' : extraPending ? 'extra' : null
+    if (pending) {
+      setStatus({ kind: 'error', text: `Not saved yet: finish or cancel the ${pending} you are editing first.` })
+      return
+    }
     setStatus({ kind: 'saving', text: 'Saving…' })
     try {
       setMenu(await api.saveMenu(menu))
@@ -126,9 +133,10 @@ export default function MenuSetup() {
             setEditingItem(null)
           }}
           onCancel={() => setEditingItem(null)}
+          onPending={setItemPending}
         />
 
-        <ExtrasCard extras={menu.extras} onChange={(extras) => change({ extras })} setExtra={setExtra} />
+        <ExtrasCard extras={menu.extras} onChange={(extras) => change({ extras })} setExtra={setExtra} onPending={setExtraPending} />
 
         <section className="card">
           <h2 className="card-title">Punch card</h2>
@@ -174,8 +182,9 @@ function ItemForm(props: {
   onSubmit: (item: MenuItem) => void
   onRemove: () => void
   onCancel: () => void
+  onPending: (pending: boolean) => void
 }) {
-  const { editing } = props
+  const { editing, onPending } = props
   const [name, setName] = useState(editing?.name ?? '')
   const [category, setCategory] = useState(editing?.category ?? props.categories[0])
   const [description, setDescription] = useState(editing?.description ?? '')
@@ -187,6 +196,9 @@ function ItemForm(props: {
   const [isFree, setIsFree] = useState(editing?.isFree ?? false)
   const [error, setError] = useState('')
   const card = useRef<HTMLElement>(null)
+
+  const pending = editing !== null || isFree || [name, description, ...Object.values(prices)].some((text) => text.trim() !== '')
+  useEffect(() => onPending(pending), [pending, onPending])
 
   useEffect(() => {
     if (editing) card.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -278,10 +290,19 @@ function ItemForm(props: {
   )
 }
 
-function ExtrasCard(props: { extras: Extra[]; onChange: (extras: Extra[]) => void; setExtra: (i: number, e: Extra) => void }) {
+function ExtrasCard(props: {
+  extras: Extra[]
+  onChange: (extras: Extra[]) => void
+  setExtra: (i: number, e: Extra) => void
+  onPending: (pending: boolean) => void
+}) {
+  const { onPending } = props
   const [editing, setEditing] = useState<number | null>(null)
   const [draft, setDraft] = useState({ name: '', price: '', isFree: false })
   const [error, setError] = useState('')
+
+  const pending = editing !== null || draft.isFree || draft.name.trim() !== '' || draft.price.trim() !== ''
+  useEffect(() => onPending(pending), [pending, onPending])
 
   const startEdit = (i: number, isFree = props.extras[i].isFree) => {
     const extra = props.extras[i]
