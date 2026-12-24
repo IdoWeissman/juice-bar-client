@@ -176,7 +176,7 @@ export default function MenuSetup() {
           </label>
         </section>
 
-        <div className="action-bar">
+        <div className="action-bar page-end">
           <span className={status?.kind === 'error' ? 'error-text' : 'muted'} role="status">
             {status?.text ?? (dirty ? 'You have unsaved changes.' : 'Changes appear on the kiosk after saving.')}
           </span>

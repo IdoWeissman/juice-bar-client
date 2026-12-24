@@ -164,7 +164,7 @@ function BasketCard({ menu, onMenuStale }: { menu: Menu; onMenuStale: () => void
   }, [error, onMenuStale])
 
   return (
-    <section className="card basket">
+    <section className="card basket page-end">
       <h2 className="card-title">Your basket</h2>
       {basket.lines.length === 0 && <p className="muted">Your basket is empty. Choose a drink above.</p>}
       {basket.lines.map((line) => {

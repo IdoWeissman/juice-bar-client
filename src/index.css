@@ -35,6 +35,12 @@ body {
   overflow-x: hidden;
 }
 
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 button,
 input,
 select {
@@ -66,6 +72,8 @@ select {
 }
 
 .page {
+  flex: 1;
+  width: 100%;
   max-width: 1080px;
   margin: 0 auto;
   padding: clamp(16px, 3vw, 32px);
@@ -74,16 +82,15 @@ select {
   gap: 20px;
 }
 
+/* The basket, order summary and Save bar sit at the bottom of the kiosk screen. */
+.page-end {
+  margin-top: auto;
+}
+
 .page-title {
   font-size: clamp(26px, 3vw, 32px);
   font-weight: 600;
   margin: 8px 0 0;
-}
-
-.page-subtitle {
-  color: var(--muted);
-  font-size: 14px;
-  margin: -12px 0 0;
 }
 
 .card {
@@ -246,7 +253,7 @@ input[type='checkbox'] {
   margin: 0;
 }
 
-/* ---------- sticky action bar ---------- */
+/* ---------- action bar ---------- */
 
 .action-bar {
   display: flex;

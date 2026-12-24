@@ -209,7 +209,7 @@ export default function Checkout() {
           {couponError && <p className="error-text">{couponError}</p>}
         </section>
 
-        <section className="card">
+        <section className="card page-end">
           <h2 className="card-title">Order summary</h2>
           {quoteError && (
             <p className="error-text">
