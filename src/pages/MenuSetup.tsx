@@ -26,8 +26,12 @@ export default function MenuSetup() {
   }, [])
 
   // Anything a customer wouldn't get if staff left now, saved to the local copy or still half typed.
+  const saving = status?.kind === 'saving'
   const unsaved = dirty || itemPending || extraPending
   const leaving = useBlocker(unsaved)
+  useEffect(() => {
+    if (leaving.state === 'blocked' && !unsaved) leaving.proceed() // asked to leave during a save that then worked
+  }, [leaving, unsaved])
   useEffect(() => {
     if (!unsaved) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault() // closing or refreshing: the browser's own warning
@@ -93,109 +97,112 @@ export default function MenuSetup() {
           <p className="muted">Define what the kiosk sells: items, prices per size, extras and what is free.</p>
         </div>
 
-        <section className="card">
-          <h2 className="card-title">Menu items</h2>
-          <div className="setup-table items-table" role="table">
-            <div className="setup-row setup-head" role="row">
-              <span className="c-name">Item</span>
-              <span className="c-cat">Category</span>
-              {SIZES.map((s) => (
-                <span key={s} className={`c-${s}`}>{s}</span>
-              ))}
-              <span className="c-free">Free</span>
-              <span className="c-on">On menu</span>
-              <span className="c-edit">Edit</span>
-            </div>
-            {menu.items.map((item, i) => (
-              <div key={item.id ?? `new-${i}`} className={`setup-row${form.index === i ? ' is-editing' : ''}`} role="row">
-                <span className="c-name strong">{item.name}</span>
-                <span className="c-cat">{item.category}</span>
+        {/* Locked while saving: the saved menu replaces this copy, and anything typed meanwhile would be lost. */}
+        <fieldset className="setup-fields" disabled={saving}>
+          <section className="card">
+            <h2 className="card-title">Menu items</h2>
+            <div className="setup-table items-table" role="table">
+              <div className="setup-row setup-head" role="row">
+                <span className="c-name">Item</span>
+                <span className="c-cat">Category</span>
                 {SIZES.map((s) => (
-                  <span key={s} className={`c-${s}`}>
-                    <span className="size-label">{s} </span>
-                    {item.isFree ? 'Free' : money(item[`price${s}`] ?? 0)}
-                  </span>
+                  <span key={s} className={`c-${s}`}>{s}</span>
                 ))}
-                <label className="c-free">
-                  <span className="mobile-label">Free</span>
-                  <input
-                    type="checkbox"
-                    checked={item.isFree}
-                    disabled={form.index === i}
-                    onChange={(e) =>
-                      e.target.checked || hasAllPrices(item)
-                        ? setItem(i, { ...item, isFree: e.target.checked })
-                        : editItem(i, true) // a paid item needs prices: enter them in the form
-                    }
-                    aria-label={`${item.name} is free`}
-                  />
-                </label>
-                <label className="c-on">
-                  <span className="mobile-label">On menu</span>
-                  <input
-                    type="checkbox"
-                    checked={item.onMenu}
-                    onChange={(e) => setItem(i, { ...item, onMenu: e.target.checked })}
-                    aria-label={`${item.name} is on the menu`}
-                  />
-                </label>
-                <span className="c-edit">
-                  <button className="link-btn" onClick={() => editItem(i)}>
-                    Edit
-                  </button>
-                </span>
+                <span className="c-free">Free</span>
+                <span className="c-on">On menu</span>
+                <span className="c-edit">Edit</span>
               </div>
-            ))}
-          </div>
-        </section>
+              {menu.items.map((item, i) => (
+                <div key={item.id ?? `new-${i}`} className={`setup-row${form.index === i ? ' is-editing' : ''}`} role="row">
+                  <span className="c-name strong">{item.name}</span>
+                  <span className="c-cat">{item.category}</span>
+                  {SIZES.map((s) => (
+                    <span key={s} className={`c-${s}`}>
+                      <span className="size-label">{s} </span>
+                      {item.isFree ? 'Free' : money(item[`price${s}`] ?? 0)}
+                    </span>
+                  ))}
+                  <label className="c-free">
+                    <span className="mobile-label">Free</span>
+                    <input
+                      type="checkbox"
+                      checked={item.isFree}
+                      disabled={form.index === i}
+                      onChange={(e) =>
+                        e.target.checked || hasAllPrices(item)
+                          ? setItem(i, { ...item, isFree: e.target.checked })
+                          : editItem(i, true) // a paid item needs prices: enter them in the form
+                      }
+                      aria-label={`${item.name} is free`}
+                    />
+                  </label>
+                  <label className="c-on">
+                    <span className="mobile-label">On menu</span>
+                    <input
+                      type="checkbox"
+                      checked={item.onMenu}
+                      onChange={(e) => setItem(i, { ...item, onMenu: e.target.checked })}
+                      aria-label={`${item.name} is on the menu`}
+                    />
+                  </label>
+                  <span className="c-edit">
+                    <button className="link-btn" onClick={() => editItem(i)}>
+                      Edit
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
 
-        <ItemForm
-          key={form.version}
-          card={formCard}
-          categories={menu.categories}
-          editing={form.index === null ? null : menu.items[form.index]}
-          startPaid={form.startPaid}
-          notice={itemPending ? formNotice : ''}
-          onSubmit={(item) => {
-            if (form.index === null) change({ items: [...menu.items, item] })
-            else setItem(form.index, item)
-            openForm(null)
-          }}
-          onRemove={() => {
-            change({ items: menu.items.filter((_, i) => i !== form.index) })
-            openForm(null)
-          }}
-          onCancel={() => openForm(null)}
-          onPending={setItemPending}
-        />
+          <ItemForm
+            key={form.version}
+            card={formCard}
+            categories={menu.categories}
+            editing={form.index === null ? null : menu.items[form.index]}
+            startPaid={form.startPaid}
+            notice={itemPending ? formNotice : ''}
+            onSubmit={(item) => {
+              if (form.index === null) change({ items: [...menu.items, item] })
+              else setItem(form.index, item)
+              openForm(null)
+            }}
+            onRemove={() => {
+              change({ items: menu.items.filter((_, i) => i !== form.index) })
+              openForm(null)
+            }}
+            onCancel={() => openForm(null)}
+            onPending={setItemPending}
+          />
 
-        <ExtrasCard extras={menu.extras} onChange={(extras) => change({ extras })} setExtra={setExtra} onPending={setExtraPending} />
+          <ExtrasCard extras={menu.extras} onChange={(extras) => change({ extras })} setExtra={setExtra} onPending={setExtraPending} />
 
-        <section className="card">
-          <h2 className="card-title">Punch card</h2>
-          <label className="punch-field">
-            Drinks to collect before one is free
-            <input
-              className="input small punch-input"
-              type="number"
-              min={2}
-              max={100}
-              value={menu.punchCardSize || ''} // empty while typing; the API rejects 0
-              onChange={(e) => change({ punchCardSize: Number(e.target.value) })}
-            />
-          </label>
-        </section>
+          <section className="card">
+            <h2 className="card-title">Punch card</h2>
+            <label className="punch-field">
+              Drinks to collect before one is free
+              <input
+                className="input small punch-input"
+                type="number"
+                min={2}
+                max={100}
+                value={menu.punchCardSize || ''} // empty while typing; the API rejects 0
+                onChange={(e) => change({ punchCardSize: Number(e.target.value) })}
+              />
+            </label>
+          </section>
+        </fieldset>
 
         <div className="action-bar page-end">
           <span className={status?.kind === 'error' ? 'error-text' : 'muted'} role="status">
             {status?.text ?? (dirty ? 'You have unsaved changes.' : 'Changes appear on the kiosk after saving.')}
           </span>
-          <button className="btn-primary" onClick={save} disabled={status?.kind === 'saving'}>
+          <button className="btn-primary" onClick={save} disabled={saving}>
             Save menu
           </button>
         </div>
       </main>
-      {leaving.state === 'blocked' && <LeaveDialog onStay={leaving.reset} onLeave={leaving.proceed} />}
+      {leaving.state === 'blocked' && !saving && unsaved && <LeaveDialog onStay={leaving.reset} onLeave={leaving.proceed} />}
     </>
   )
 }
