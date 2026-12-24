@@ -134,11 +134,11 @@ select {
   color: #fff;
   border: 0;
   border-radius: 999px;
-  padding: 16px 32px;
-  font-size: 18px;
+  padding: 17px 32px;
+  font-size: 24px;
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 10px 24px rgb(255 122 0 / 30%);
+  box-shadow: 0 10px 24px rgb(28 28 40 / 18%);
 }
 
 .btn-primary::after {
