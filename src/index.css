@@ -246,6 +246,64 @@ button:focus-visible {
   font-size: 14px;
 }
 
+/* A native select, so keyboard, touch and screen readers work as usual. Browsers that can style the open
+   list (Chrome and Edge) show it in the app's style; the others keep their own list. */
+select.input {
+  appearance: none;
+  padding-right: 44px;
+  background: #fff url('/chevron.svg') no-repeat right 16px center / 12px;
+  cursor: pointer;
+}
+
+@supports (appearance: base-select) {
+  select.input,
+  select.input::picker(select) {
+    appearance: base-select;
+  }
+
+  select.input::picker-icon {
+    display: none;
+  }
+
+  select.input::picker(select) {
+    position-try-order: normal; /* below the field when it fits, not wherever there is most room */
+    margin-block: 6px;
+    padding: 6px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgb(28 28 40 / 14%);
+  }
+
+  select.input option {
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  select.input option:hover,
+  select.input option:focus-visible {
+    background: var(--bg);
+    outline: none;
+  }
+
+  select.input option:checked {
+    background: var(--lavender);
+    color: var(--purple);
+    font-weight: 600;
+  }
+
+  select.input option:checked:focus-visible {
+    outline: 1.5px solid var(--lavender-border);
+    outline-offset: -1.5px;
+  }
+
+  select.input option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}
+
 input[type='checkbox'] {
   width: 20px;
   height: 20px;

@@ -11,5 +11,5 @@ npm install
 npm run dev        # http://localhost:5173; /api is proxied to the API (override with API_URL)
 npm run build      # type-check and production build
 npm run lint
-npm test           # Menu setup screen tests (the API is faked, so nothing else needs to run)
+npm test           # tests of all three screens (the API is faked, so nothing else needs to run)
 ```
