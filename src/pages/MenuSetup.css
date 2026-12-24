@@ -95,6 +95,20 @@
   width: 90px;
 }
 
+.leave-dialog {
+  max-width: min(440px, calc(100vw - 32px));
+  color: inherit;
+  font-size: 14px;
+}
+
+.leave-dialog p {
+  margin: 0 0 20px;
+}
+
+.leave-dialog::backdrop {
+  background: rgb(28 28 40 / 45%);
+}
+
 /* Phones: each table row becomes a small card. */
 @media (max-width: 720px) {
   .setup-head {

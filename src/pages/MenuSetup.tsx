@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Link } from 'react-router'
+import { Link, useBlocker } from 'react-router'
 import { api, ApiError, money, SIZES, type Extra, type Menu, type MenuItem } from '../api'
 import TopBar from '../TopBar'
 import './MenuSetup.css'
@@ -24,6 +24,16 @@ export default function MenuSetup() {
   useEffect(() => {
     api.adminMenu().then(setMenu, (e: ApiError) => setLoadError(e.message))
   }, [])
+
+  // Anything a customer wouldn't get if staff left now, saved to the local copy or still half typed.
+  const unsaved = dirty || itemPending || extraPending
+  const leaving = useBlocker(unsaved)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault() // closing or refreshing: the browser's own warning
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
 
   if (!menu) {
     return (
@@ -185,7 +195,29 @@ export default function MenuSetup() {
           </button>
         </div>
       </main>
+      {leaving.state === 'blocked' && <LeaveDialog onStay={leaving.reset} onLeave={leaving.proceed} />}
     </>
+  )
+}
+
+function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => dialog.current?.showModal(), [])
+  return (
+    <dialog className="card leave-dialog" ref={dialog} aria-labelledby="leave-title" onClose={onStay}>
+      <h2 className="card-title" id="leave-title">
+        You have unsaved changes
+      </h2>
+      <p>If you leave now, they will be lost and the kiosk keeps the menu as it was.</p>
+      <div className="form-actions">
+        <button className="btn-outline" onClick={onStay}>
+          Keep editing
+        </button>
+        <button className="link-btn danger" onClick={onLeave}>
+          Leave without saving
+        </button>
+      </div>
+    </dialog>
   )
 }
 
