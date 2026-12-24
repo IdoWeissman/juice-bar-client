@@ -36,7 +36,11 @@ export function BasketProvider({ children }: { children: ReactNode }) {
       }),
     update: (lineId, change) =>
       setState((s) => ({ ...s, lines: s.lines.map((l) => (l.id === lineId ? { ...l, ...change } : l)) })),
-    remove: (lineId) => setState((s) => ({ ...s, lines: s.lines.filter((l) => l.id !== lineId) })),
+    remove: (lineId) =>
+      setState((s) => {
+        const lines = s.lines.filter((l) => l.id !== lineId)
+        return { lines, phone: lines.length > 0 ? s.phone : '' } // an emptied basket keeps no one's number
+      }),
     setPhone: (phone) => setState((s) => ({ ...s, phone })),
     clear: () => setState({ lines: [], phone: '' }),
   }
